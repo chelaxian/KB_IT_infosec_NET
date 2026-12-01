@@ -29,6 +29,24 @@ sshd -T | egrep 'allowusers|passwordauthentication|pubkeyauthentication|kexalgor
 ss -tlnp | grep ':22'
 ```
 
+## Воспроизвести подключение мастера вручную
+
+Мастер подключается к целевому серверу из контейнера `pam-web-wizard-api`. Повторите тот же вызов вручную, чтобы увидеть реальную ошибку SSH:
+
+```bash
+sudo docker exec -it pam-web-wizard-api sh
+
+# проверка SSH из контейнера
+sh -c "sshpass -p '<ПАРОЛЬ>' ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+  -T -p 22 '<пользователь>@<целевой_хост>'"
+
+# запуск развёртывания так, как это делает мастер
+echo "echo '<ПАРОЛЬ>' | sudo -S bash '<путь>/indeed-pam/run-deploy.sh' --bench-skip --no-ssh-key-check -vvv --no-ask" \
+  | sshpass -p '<ПАРОЛЬ>' ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -T -p 22 '<пользователь>@<целевой_хост>'
+```
+
+Если первая команда не подключается, причина в SSH-доступе, учётной записи или `sudo` на целевом сервере. Если подключается, а вторая завершается ошибкой, в выводе `-vvv` будет конкретный шаг развёртывания.
+
 ## База данных на другой ВМ
 
 Если в ОС нет подходящей версии PostgreSQL (нужна 12 и выше), СУБД можно развернуть на другой ВМ или дистрибутиве. На Astra Linux подходящие версии могут быть в расширенном репозитории.

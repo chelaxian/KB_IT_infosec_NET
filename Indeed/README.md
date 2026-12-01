@@ -23,6 +23,8 @@
 | Мастер не принимает корпоративные сертификаты, перезаписывает `ca.crt` | [Автогенерация и замена сертификатов](certificates_wizard_autogen_replace.md) |
 | Мастер не подключается к целевому серверу по SSH, логи пустые | [Журналы мастера и TRACE](wizard_ssh_trace_logs.md) |
 | Тестовые лицензии истекли, нужно загрузить продуктовые | [Замена тестовых лицензий](license_trial_to_production.md) |
+| Планирую пилот: сколько ВМ, какие УЗ, сертификаты и протоколы | [Состав пилота и подготовка](pilot_sizing_prerequisites.md) |
+| Где лежат конфиги PAM, WinRM-ошибка поиска УЗ, SMB-хранилище | [Файлы конфигурации и ключевые параметры](config_files_locations.md) |
 | Нет доступа к БД, отсутствует `uuid-ossp` | [PostgreSQL: подключение и расширения](pam3.3_fix_error_pgsql.md) |
 | Установка обрывается на 90%, `Connection refused` к PostgreSQL | [PostgreSQL: listen_addresses, pg_hba, DNS](postgresql_connection_refused_install.md) |
 | LDAP работает, LDAPS нет; два контроллера и SAN | [LDAPS и доверие к CA контроллера домена](ldaps_domain_controller_ca.md) |
