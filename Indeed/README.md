@@ -23,10 +23,6 @@
 | Конфликт пакетов Docker на РЕД ОС 8 | [Заметки по Docker на РЕД ОС](fix_RedoOS8_docker.md) |
 | Нужен тестовый сертификат для RDS | [Тестовый CA и сертификат RDS](wild_rds_cert_gen.md) |
 
-## Дополнительные материалы
-
-- [macOS на Proxmox VE](macos_on_pve.md) — отдельная лабораторная заметка, не инструкция установки Indeed PAM.
-
 ## Официальные источники
 
 - Документация Indeed PAM: [2.10](https://docs.indeed-id.ru/privileged-access-manager/2.10/intro/) · [3.2](https://docs.indeed-id.ru/privileged-access-manager/3.2/intro/) · [3.4](https://docs.indeed-id.ru/privileged-access-manager/3.4/intro/) · [3.5](https://docs.indeed-id.ru/privileged-access-manager/3.5/intro/).
