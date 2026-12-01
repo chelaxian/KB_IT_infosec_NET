@@ -467,9 +467,6 @@ sudo mkdir -p ~/IndeedPAM_3.4_RU/indeed-pam-linux/state/selfsigned
 ### Warnings
 
 На Debian 12 наблюдалось расхождение отображаемого состояния контейнеров. Статус `unhealthy` нельзя автоматически считать ошибкой интерфейса: проверьте Docker healthcheck, журналы и доступность функций PAM.
-<details><summary>Screenshot</summary>
-  Снимок интерфейса удалён: он содержал сетевые данные конкретного стенда.
-</details>
 
 ---
 
