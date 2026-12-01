@@ -3,27 +3,9 @@
 [Развёртывание Indeed PAM 2.10, базовый курс.](https://edu.indeed-id.ru/course/view.php?id=6) \
 [Развёртывание Indeed PAM 3.2, базовый курс.](https://edu.indeed-id.ru/course/view.php?id=15) 
 
-[Дистрибутив Indeed PAM 2.10.1](https://download.indeed-company.ru/s/q8zoOXIGhxhfR2q) \
-[Дистрибутив Indeed PAM 2.10.3](https://download.indeed-company.ru/s/phaUY6BRU8fwi4O) \
-[Дистрибутив Indeed PAM 3.0.0](https://download.indeed-company.ru/s/INxwIE8Vxk07FWb) \
-[Дистрибутив Indeed PAM 3.2.1](https://download.indeed-company.ru/s/oRHZXRNDKUKupop) \
-[Дистрибутив Indeed PAM 3.3.0](https://download.indeed-company.ru/s/XJzGcnVajKyeYRa) \
-[Дистрибутив Indeed PAM 3.4.0](https://download.indeed-id.ru/s/RSqo2p70ZZ8Ht4k) 
+Дистрибутивы и исправления получайте по действующим каналам Indeed ID.
 
-[Документация Indeed PAM 2.10](https://docs.indeed-company.ru/privileged-access-manager/2.10/intro/) \
-[Документация Indeed PAM 3.0](https://docs.indeed-company.ru/privileged-access-manager/3.0/intro/) \
-[Документация Indeed PAM 3.2](https://docs.indeed-company.ru/privileged-access-manager/3.2/intro/) \
-[Документация Indeed PAM 3.3](https://docs.indeed-company.ru/privileged-access-manager/3.3/intro/) \
-[Документация Indeed PAM 3.4](https://docs.indeed-company.ru/privileged-access-manager/3.4/intro/) \
-[Документация Indeed PAM (latest)](https://docs.indeed-company.ru/privileged-access-manager) 
-
-[База знаний](https://support.indeed-company.ru/Knowledgebase/List/Index/50/indeed-privileged-access-manager) 
-
----
-
-патч для 3.4 - https://download.indeed-id.ru/s/8hg30EOis0qZ5SX/download \
-инструкция по патчу - https://download.indeed-id.ru/s/21Ekuvvcj7ZEA1O \
-патч исправляет уязвимости в компоненте Indeed PAM SSH Proxy версии 3.4
+Документация: [PAM 2.10](https://docs.indeed-id.ru/privileged-access-manager/2.10/intro/) · [PAM 3.2](https://docs.indeed-id.ru/privileged-access-manager/3.2/intro/) · [PAM 3.4](https://docs.indeed-id.ru/privileged-access-manager/3.4/intro/) · [PAM 3.5](https://docs.indeed-id.ru/privileged-access-manager/3.5/intro/).
 
 ---
 
@@ -78,9 +60,8 @@ https://docs.docker.com/engine/install/
   
 ```bash
 sudo docker volume create portainer_data
-sudo touch /var/run/docker.sock
-sudo chmod 777 /var/run/docker.sock
 ```
+Docker socket предоставляет управление демоном и фактически привилегии root. Не создавайте его вручную и не назначайте ему права `777`: используйте штатные права службы Docker. Portainer также получает доступ к сокету; устанавливайте его только при необходимости и ограничьте доступ к интерфейсу. [Документация Docker](https://docs.docker.com/engine/security/protect-access/).
 ```bash
 sudo docker run -d -p 8000:8000 -p 9443:9443 --name portainer --restart=always -v "/var/run/docker.sock:/var/run/docker.sock" -v "portainer_data:/data" portainer/portainer-ce:2.21.0
 ```
@@ -94,15 +75,8 @@ Create `ca.crt`, `cert.pfx`, Edit and Prepare `vars.yml`, `config.json` and plac
 ```bash
 cd ~
 ```
-```bash
-wget -O IndeedPAM_3.4_RU.zip \
-"https://download.indeed-id.ru/s/RSqo2p70ZZ8Ht4k/download"
-```
-or
-```bash
-curl -L -o IndeedPAM_3.4_RU.zip \
-"https://download.indeed-id.ru/s/RSqo2p70ZZ8Ht4k/download"
-```
+Получите архив установленной версии по согласованному с поставщиком каналу и поместите его в рабочий каталог.
+
 ```bash
 unzip IndeedPAM_3.4_RU.zip
 #we will add certs later
@@ -350,7 +324,7 @@ state_files:
   "DefaultServer": "TARGET_SERVER_FQDN", // к заполнению
   "DefaultDbServer": "pgsql",
   "DefaultDbUser": "admin",
-  "DefaultDbPassword": "Q1w2e3r4",
+  "DefaultDbPassword": "<УКАЖИТЕ_ПАРОЛЬ_ЧЕРЕЗ_ЗАЩИЩЁННЫЙ_КАНАЛ>",
   "IdpAdminSids": [
     "AD_ADMIN_SID" // к заполнению
   ],
@@ -368,7 +342,7 @@ state_files:
   },
   "Database": "pgsql",
  "LogServerUrl": "http://ls:5080/api",
-  "EncryptionKey": "3227cff10b834ee60ad285588c6510ea1b4ded5b24704cf644a51d2a9db3b7e5", // к заполнению
+  "EncryptionKey": "<СОЗДАЙТЕ_НОВЫЙ_КЛЮЧ_И_ХРАНИТЕ_ЗАЩИЩЁННО>", // к заполнению
   "ActiveDirectoryDomain": "AD_FQDN", //к заполнению
   "ActiveDirectoryContainerPath": "USER_CONTAINER_DN", // к заполнению
   "ActiveDirectoryUserName": "AD_SERVICE_USER_NAME", // к заполнению
@@ -389,13 +363,14 @@ openssl rand -hex 32
 </details>
 
 ```bash
-sudo chmod 777 *.sh
 sudo bash run-deploy.sh --bench-skip -vvv
 ```
 
 ---
 
 <details><summary>Spoiler (If you want to pass Benchmark without skipping) - not necessary</summary>
+
+**Исторический пример, не готовая инструкция.** Команды ниже перезаписывают конфигурацию Docker и containerd, изменяют сеть и режим userns; они могут нарушить работу PAM и других контейнеров. Не запускайте их без проверки конфигурации и совместимости с конкретной версией PAM. Следуйте рекомендациям производителя для вашей версии.
 
 ### Fix Docker Bench for Security
 
@@ -475,6 +450,8 @@ sudo bash run-deploy.sh -vvv
 <details><summary>Spoiler (If you have problems with permissions while Deploying) - not necessary</summary>
   
 ### Fix permissons
+
+Команды `chmod 777` удалены: каталоги могут содержать конфигурацию и резервные копии с секретами. Определите пользователя, от которого выполняется мастер, и настройте минимально необходимые владельца и права после диагностики конкретной ошибки.
 ```bash
 sudo mkdir -p ~/IndeedPAM_3.4_RU/indeed-pam-linux/temp
 sudo mkdir -p ~/IndeedPAM_3.4_RU/indeed-pam-linux/backups
@@ -482,10 +459,6 @@ sudo mkdir -p ~/IndeedPAM_3.4_RU/indeed-pam-linux/logs
 sudo mkdir -p ~/IndeedPAM_3.4_RU/indeed-pam-linux/logs/cis-benchmark
 sudo mkdir -p ~/IndeedPAM_3.4_RU/indeed-pam-linux/state/selfsigned
 
-sudo chmod 777 -R ~/IndeedPAM_3.4_RU/indeed-pam-linux/temp
-sudo chmod 777 -R ~/IndeedPAM_3.4_RU/indeed-pam-linux/backups
-sudo chmod 777 -R ~/IndeedPAM_3.4_RU/indeed-pam-linux/logs/
-sudo chmod 777 -R ~/IndeedPAM_3.4_RU/indeed-pam-linux/state
 ```
 </details>
 
@@ -493,10 +466,9 @@ sudo chmod 777 -R ~/IndeedPAM_3.4_RU/indeed-pam-linux/state
 
 ### Warnings
 
-On Debian 12 you will have visual bug - Docker Containers may look like `Unhealthy` while fully Healthy and Running.
-You may ignore that.
+На Debian 12 наблюдалось расхождение отображаемого состояния контейнеров. Статус `unhealthy` нельзя автоматически считать ошибкой интерфейса: проверьте Docker healthcheck, журналы и доступность функций PAM.
 <details><summary>Screenshot</summary>
-  <img width="875" alt="image" src="https://github.com/user-attachments/assets/16cec3c1-7745-40d4-a002-63b769d8577f">
+  Снимок интерфейса удалён: он содержал сетевые данные конкретного стенда.
 </details>
 
 ---
@@ -530,7 +502,7 @@ ST = Moscow
 L = Moscow
 O = Oblast
 OU = PamUnit
-CN = pam.domain.net
+CN = pam.example.com
 
 [ req_ext ]
 subjectAltName = @alt_names
@@ -710,18 +682,18 @@ fill in Core and Auth(IDP) sections
 ```json
 {
   "Core": {
-    "Url": "https://pam.domain.net/core",
+    "Url": "https://pam.example.com/core",
     "RequestTimeout": "00:01:00"
   },
   "Auth": {
-    "IdpUrl": "https://pam.domain.net/idp",
+    "IdpUrl": "https://pam.example.com/idp",
     "IdpRequiresHttps": true,
     "GatewaySecret": "XxXXXXXXXXxXXXXXXXXxXXXXXXXXXXXXXXxXxXXxXxx="
   },
 ```
 ```json
   "GatewayService": {
-    "Url": "https://win-rds.domain.net:5443/"
+    "Url": "https://rds.example.com:5443/"
 ```
 </details>
 
@@ -750,7 +722,7 @@ add this lines to the end of file and check json
       "HttpsInlineCertStore": {
         "Url": "https://0.0.0.0:5443",
         "Certificate": {
-          "Subject": "win-rds.domain.net",
+          "Subject": "rds.example.com",
           "Store": "My",
           "Location": "LocalMachine",
           "AllowInvalid": "False"
@@ -881,7 +853,7 @@ bash /etc/indeed/indeed-pam/scripts/run-pam.sh
 ```
 </details>
 
-Make [security settings](https://docs.indeed-company.ru/privileged-access-manager/2.10/security-recommendations/access-server-security-settings/)
+Make [security settings](https://docs.indeed-id.ru/privileged-access-manager/2.10/security-recommendations/access-server-security-settings/)
 ```cmd
 cd IndeedPAM_3.4_RU\Indeed-pam-windows\MISC\ConfigurationProtector\
 ```
@@ -903,16 +875,15 @@ to
 <img width="598" alt="image" src="https://github.com/user-attachments/assets/a283ac3a-cf1d-4021-b9ff-0a4aef94e717">
 </details>
 
-
 #### Allow Firewall for 5443 port
 <details><summary>screenshot</summary>
 <img width="338" alt="image" src="https://github.com/user-attachments/assets/82f78782-0c9e-47ea-9d2a-c8f6a411f442">
 <img width="332" alt="image" src="https://github.com/user-attachments/assets/34598578-0ff2-4ffc-9c81-6671901405c2">
 </details>
 
-check from linux
+check from linux (используйте имя из SAN сертификата и доверенный CA; проверка TLS включена)
 ```bash
-curl -ik https://win-rds.domain.net:5443/ --cacert /etc/indeed/indeed-pam/ca-certificates/ca-pem.crt
+curl -i https://rds.example.com:5443/ --cacert /etc/indeed/indeed-pam/ca-certificates/ca-pem.crt
 ```
 check on windows
 ```cmd

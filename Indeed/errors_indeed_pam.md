@@ -12,7 +12,7 @@
 
 ## Ошибки на этапе Start PAM and healthcheck
 
-Ошибки на этапе `90#Start PAM and healthcheck` означают, что компоненты успешно установлены, но не удалось выполнить проверку работоспособности компонентов по какой-либо из причин.
+Ошибка на этапе `90#Start PAM and healthcheck` означает, что запуск или проверка работоспособности завершились ошибкой. Само название этапа не подтверждает успешную установку всех компонентов: проверьте журнал развёртывания и состояние сервисов.
 
 Диагностика:
 
@@ -33,8 +33,6 @@ sudo docker ps -a
 ## Проблемы с LDAPS соединением с доменом
 
 Все проверки выполняются с Linux серверов.
-
-
 
 Curl 
 Команда для проверки:
@@ -59,9 +57,9 @@ curl ldaps://dc.1.local.test --cacert /etc/indeed/indeed-pam/ca-certificates/ca.
 
 ```
 
-Если выполнение проверки, к конкретным контроллерам выполняется успешно, а по общему имени ошибка, это значит, что сертификат используемый для LDAPS не содержит общего имени домена.
+Если проверка отдельных контроллеров проходит, а общего имени — нет, возможна ошибка соответствия имени сертификату, но также проверьте DNS, доступность каждого возвращаемого контроллера и цепочки сертификатов. Уточните причину по тексту ошибки проверки TLS.
 
-
+доменное имя не совпадало с именами в сертификате контроллера, а доверенная цепочка для второго контроллера также требовала настройки. После использования имени конкретного контроллера и добавления нужного доверия подключение заработало. Это обходной вариант без автоматического переключения между контроллерами. Для отказоустойчивой схемы отдельно проверьте DNS, доступность каждого контроллера, доверенную цепочку и соответствие сертификатов тому имени, которое фактически использует PAM; выпуск и замену сертификатов согласуйте с владельцем PKI. Не отключайте проверку TLS.
 
 LDAPSearch 
 Команда для проверки:
@@ -79,7 +77,7 @@ Openssl
 
 local.test - Имя домена
 
-openssl s_client -connect local.test:636 -CAfile /etc/indeed/indeed-pam/ca-certificates/ca.crt
+openssl s_client -connect local.test:636 -servername local.test -verify_hostname local.test -verify_return_error -CAfile /etc/indeed/indeed-pam/ca-certificates/ca.crt
 
 ```
 
@@ -99,11 +97,7 @@ openssl s_client -connect local.test:636 -CAfile /etc/indeed/indeed-pam/ca-certi
 
 <img width="286" height="188" alt="image" src="https://github.com/user-attachments/assets/ac81bd53-3657-47a7-a96a-d0c5414acbf2" />
 
-
-
 Не удаётся расшифровать только конфигурационный файл LogServer.
-
-
 
 Алгоритм решения:
 
@@ -162,8 +156,6 @@ Can not read scheme config from server
 
 			Name or service not known
 
-
-
 Проверьте логи компонента LogServer:
 
 - Linux:
@@ -174,8 +166,6 @@ Can not read scheme config from server
 
   C:\inetpub\wwwroot\ls\Logs\
 
-
-
 Ошибка:
 
   Exception data:
@@ -184,15 +174,13 @@ Can not read scheme config from server
 
     SqlState: 28000
 
-    MessageText: no pg_hba.conf entry for host "192.168.213.204", user "IPAMSQLReadOps", database "LS", no encryption
+    MessageText: no pg_hba.conf entry for host "192.0.2.10", user "example_user", database "example_db", no encryption
 
     File: auth.c
 
     Line: 540
 
     Routine: ClientAuthentication
-
-
 
 Решение:
 
@@ -214,51 +202,13 @@ C:\inetpub\wwwroot\idp\logs\
 
 ```
 
-Ошибка означает, что учетные данные для чтения каталога пользователей не корректны.
+Ошибка указывает на отказ при проверке учётных данных для чтения каталога; проверьте актуальность пароля, блокировку, область действия и применимую конфигурацию каталога. Сетевые и TLS-ошибки диагностируйте отдельно.
 
-Выполните расшифровку конфигурационных файлов командой:
+PAM сменил пароль управляемой учётной записи, а значение в конфигурации чтения каталога осталось прежним. После исправления конфигурации вход восстановился. Признак «пароль не истекает» в каталоге не исключает его смену политикой PAM. Проверьте назначенные и действующие по умолчанию политики, а также разделение учётных записей для чтения каталога и сервисных операций. Дальнейшую ротацию настройте в соответствии с политикой безопасности организации.
 
-```
+Используйте процедуру изменения конфигурации для установленной версии и схемы PAM, согласовав восстановление с администратором и поддержкой. Перед изменениями подготовьте резервную копию и план восстановления. После применения проверьте вход и журнал на тестовой учётной записи.
 
-sudo bash /etc/indeed/indeed-pam/tools/protector.sh unprotect
-
-```
-
-Перейдите в конфигурационный файл idp:
-
-```
-
-/etc/indeed/indeed-pam/idp/appsettings.json
-
-```
-
-Найдите секцию **UserCatalog** и проверьте логин и пароль учетной записи для чтения каталога пользователей (логин должен быть в UPN формате, пример: username@domain.local).
-
-После внесения и сохранения изменений проверьте секцию **UserCatalog** в конфигурационном файле Core:
-
-```
-
-/etc/indeed/indeed-pam/core/appsettings.json
-
-```
-
-По завершению редактирования конфигурационных файлов выполните шифрование:
-
-```
-
-sudo bash /etc/indeed/indeed-pam/tools/protector.sh protect
-
-```
-
-И перезагрузите контейнеры сервера управления:
-
-```
-
-sudo bash /etc/idneed/indeed-pam/scripts/run-pam.sh
-
-```
-
-Выполните повторную попытку входа в консоль администратора.
+[Indeed PAM 3.4: изменение конфигурации](https://docs.indeed-id.ru/privileged-access-manager/3.4/configuration-change/).
 
 ---
 
@@ -280,7 +230,7 @@ stderr: |-
 
     *************************************************************************************
 
-    At C:\Users\vkrotov\AppData\Local\Temp\win-deploy\scripts\logger.psm1:41 char:5
+    At C:\Users\<USER>\AppData\Local\Temp\win-deploy\scripts\logger.psm1:41 char:5
 
     +     Write-BaseLog -inputMessage $logMessage -isError $true
 
@@ -297,8 +247,6 @@ stderr: |-
 `Get-RDSessionCollection`
 
 ошибка воспроизводится.
-
-
 
 Решение:
 
@@ -322,8 +270,6 @@ $scope = New-Object System.Management.ManagementScope($msuri, $connectionOptions
 
 Запустить deploy повторно.
 
-
-
 Подготовка к редактированию:
 
 1. Щёлкните правой кнопкой мыши на файле SessionDesktopCollection.psm1.  
@@ -337,8 +283,6 @@ $scope = New-Object System.Management.ManagementScope($msuri, $connectionOptions
 5. Нажмите Change permissions (Изменить разрешения).  
 
 6. Выдайте права на изменение файла локальным администраторам.
-
-
 
 Действия после редактирования файла:
 
@@ -386,7 +330,7 @@ $scope = New-Object System.Management.ManagementScope($msuri, $connectionOptions
 
     *************************************************************************************
 
-    At C:\Users\fedor\AppData\Local\Temp\win-deploy\scripts\logger.psm1:41 char:5
+    At C:\Users\<USER>\AppData\Local\Temp\win-deploy\scripts\logger.psm1:41 char:5
 
     +     Write-BaseLog -inputMessage $logMessage -isError $true
 
@@ -407,4 +351,3 @@ $scope = New-Object System.Management.ManagementScope($msuri, $connectionOptions
 1. Выполнить инсталляцию любого msi файла;
 
 2. Создать данный путь (`HKLM:\SOFTWARE\Classes\Installer\Products`) в реестре самостоятельно.
-
