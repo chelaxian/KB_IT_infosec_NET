@@ -20,6 +20,9 @@
 | Проверка пароля SSH не завершается из-за приглашения | [Язык приглашения в SSH-шаблоне](ssh_service_template_prompt.md) |
 | SSH Proxy не доверяет серверу управления | [Цепочка CA на сервере доступа](ssh_proxy_gateway_ca.md) |
 | PamSU, OpenSSL, доверенные CA и контекст SSH | [Диагностика PamSU 3.4](pamsu_openssl_trust.md) |
+| Мастер не принимает корпоративные сертификаты, перезаписывает `ca.crt` | [Автогенерация и замена сертификатов](certificates_wizard_autogen_replace.md) |
+| Мастер не подключается к целевому серверу по SSH, логи пустые | [Журналы мастера и TRACE](wizard_ssh_trace_logs.md) |
+| Тестовые лицензии истекли, нужно загрузить продуктовые | [Замена тестовых лицензий](license_trial_to_production.md) |
 | Нет доступа к БД, отсутствует `uuid-ossp` | [PostgreSQL: подключение и расширения](pam3.3_fix_error_pgsql.md) |
 | Установка обрывается на 90%, `Connection refused` к PostgreSQL | [PostgreSQL: listen_addresses, pg_hba, DNS](postgresql_connection_refused_install.md) |
 | LDAP работает, LDAPS нет; два контроллера и SAN | [LDAPS и доверие к CA контроллера домена](ldaps_domain_controller_ca.md) |
