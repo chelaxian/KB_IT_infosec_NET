@@ -18,6 +18,7 @@
 | ConsoleApp не находит существующий ресурс | [Регистр имени ресурса в ConsoleApp](consoleapp_resource_case.md) |
 | Компоненты недоступны при пересечении адресов | [Подсети Docker и корпоративная сеть](docker_network_overlap.md) |
 | Проверка пароля SSH не завершается из-за приглашения | [Язык приглашения в SSH-шаблоне](ssh_service_template_prompt.md) |
+| SSH Proxy не доверяет серверу управления | [Цепочка CA на сервере доступа](ssh_proxy_gateway_ca.md) |
 | PamSU, OpenSSL, доверенные CA и контекст SSH | [Диагностика PamSU 3.4](pamsu_openssl_trust.md) |
 | Нет доступа к БД, отсутствует `uuid-ossp` | [PostgreSQL: подключение и расширения](pam3.3_fix_error_pgsql.md) |
 | Нет лидера Patroni или нарушена репликация | [Диагностика PostgreSQL HA и etcd](patroni_cluster_fix.md) |
