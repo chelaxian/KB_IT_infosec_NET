@@ -18,7 +18,6 @@
 
 ## Источники
 
-- Обезличенная выгрузка переписки и журналов установки, июнь 2026 года; заключение об успехе установки основано на сообщении пользователя, последующая работа БД потребовала отдельной диагностики.
 - [Indeed: проблемы с сертификатом в версии 3.2](https://docs.indeed-id.ru/privileged-access-manager/3.2/problem-solving/certificate-problems/).
 - [Indeed: замена сертификатов и требования к ним](https://support.indeed-id.ru/knowledgebase/article/View/zamena-sertifikatov-v-installyacii-pam).
 - [OpenSSL: verify](https://docs.openssl.org/3.0/man1/openssl-verify/).

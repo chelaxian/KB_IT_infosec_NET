@@ -3,7 +3,7 @@
 [Развёртывание Indeed PAM 2.10, базовый курс.](https://edu.indeed-id.ru/course/view.php?id=6) \
 [Развёртывание Indeed PAM 3.2, базовый курс.](https://edu.indeed-id.ru/course/view.php?id=15) 
 
-Дистрибутивы и исправления получайте по действующим каналам Indeed ID. Не публикуйте персональные ссылки доступа к файлам.
+Дистрибутивы и исправления получайте по действующим каналам Indeed ID.
 
 Документация: [PAM 2.10](https://docs.indeed-id.ru/privileged-access-manager/2.10/intro/) · [PAM 3.2](https://docs.indeed-id.ru/privileged-access-manager/3.2/intro/) · [PAM 3.4](https://docs.indeed-id.ru/privileged-access-manager/3.4/intro/) · [PAM 3.5](https://docs.indeed-id.ru/privileged-access-manager/3.5/intro/).
 
@@ -874,7 +874,6 @@ to
 <details><summary>screenshot</summary>
 <img width="598" alt="image" src="https://github.com/user-attachments/assets/a283ac3a-cf1d-4021-b9ff-0a4aef94e717">
 </details>
-
 
 #### Allow Firewall for 5443 port
 <details><summary>screenshot</summary>
