@@ -78,9 +78,8 @@ https://docs.docker.com/engine/install/
   
 ```bash
 sudo docker volume create portainer_data
-sudo touch /var/run/docker.sock
-sudo chmod 777 /var/run/docker.sock
 ```
+Docker socket предоставляет управление демоном и фактически привилегии root. Не создавайте его вручную и не назначайте ему права `777`: используйте штатные права службы Docker. Portainer также получает доступ к сокету; устанавливайте его только при необходимости и ограничьте доступ к интерфейсу. [Документация Docker](https://docs.docker.com/engine/security/protect-access/).
 ```bash
 sudo docker run -d -p 8000:8000 -p 9443:9443 --name portainer --restart=always -v "/var/run/docker.sock:/var/run/docker.sock" -v "portainer_data:/data" portainer/portainer-ce:2.21.0
 ```
@@ -389,13 +388,14 @@ openssl rand -hex 32
 </details>
 
 ```bash
-sudo chmod 777 *.sh
 sudo bash run-deploy.sh --bench-skip -vvv
 ```
 
 ---
 
 <details><summary>Spoiler (If you want to pass Benchmark without skipping) - not necessary</summary>
+
+**Исторический пример, не готовая инструкция.** Команды ниже перезаписывают конфигурацию Docker и containerd, изменяют сеть и режим userns; они могут нарушить работу PAM и других контейнеров. Не запускайте их без проверки конфигурации и совместимости с конкретной версией PAM. Следуйте рекомендациям производителя для вашей версии.
 
 ### Fix Docker Bench for Security
 
@@ -475,6 +475,8 @@ sudo bash run-deploy.sh -vvv
 <details><summary>Spoiler (If you have problems with permissions while Deploying) - not necessary</summary>
   
 ### Fix permissons
+
+Команды `chmod 777` удалены: каталоги могут содержать конфигурацию и резервные копии с секретами. Определите пользователя, от которого выполняется мастер, и настройте минимально необходимые владельца и права после диагностики конкретной ошибки.
 ```bash
 sudo mkdir -p ~/IndeedPAM_3.4_RU/indeed-pam-linux/temp
 sudo mkdir -p ~/IndeedPAM_3.4_RU/indeed-pam-linux/backups
@@ -482,10 +484,6 @@ sudo mkdir -p ~/IndeedPAM_3.4_RU/indeed-pam-linux/logs
 sudo mkdir -p ~/IndeedPAM_3.4_RU/indeed-pam-linux/logs/cis-benchmark
 sudo mkdir -p ~/IndeedPAM_3.4_RU/indeed-pam-linux/state/selfsigned
 
-sudo chmod 777 -R ~/IndeedPAM_3.4_RU/indeed-pam-linux/temp
-sudo chmod 777 -R ~/IndeedPAM_3.4_RU/indeed-pam-linux/backups
-sudo chmod 777 -R ~/IndeedPAM_3.4_RU/indeed-pam-linux/logs/
-sudo chmod 777 -R ~/IndeedPAM_3.4_RU/indeed-pam-linux/state
 ```
 </details>
 
@@ -493,8 +491,7 @@ sudo chmod 777 -R ~/IndeedPAM_3.4_RU/indeed-pam-linux/state
 
 ### Warnings
 
-On Debian 12 you will have visual bug - Docker Containers may look like `Unhealthy` while fully Healthy and Running.
-You may ignore that.
+На Debian 12 наблюдалось расхождение отображаемого состояния контейнеров. Статус `unhealthy` нельзя автоматически считать ошибкой интерфейса: проверьте Docker healthcheck, журналы и доступность функций PAM.
 <details><summary>Screenshot</summary>
   <img width="875" alt="image" src="https://github.com/user-attachments/assets/16cec3c1-7745-40d4-a002-63b769d8577f">
 </details>
