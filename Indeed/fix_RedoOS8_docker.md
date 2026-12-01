@@ -5,7 +5,7 @@
  └── RedOS-Updates.repo
 ```
 
-Обе RedOS-репы (`Base` и `Updates`) **должны получить exclude**, иначе установка Docker CE развалится из-за `runc` и `docker-ce-cli-*.red80`.
+В описанном случае конфликт разрешали исключением пакетов из репозиториев `Base` и `Updates`. Не переносите эти исключения автоматически: проверьте источник конфликтующих пакетов и поддерживаемую комбинацию для своей версии PAM и ОС.
 
 ---
 
@@ -57,7 +57,6 @@ rpm -qa | grep -iE "docker|containerd|runc|moby"
 
 ```bash
 dnf clean all
-rm -rf /var/cache/dnf
 ```
 
 ---

@@ -120,17 +120,17 @@ qm start <VMID>
 ipconfig getifaddr en0
 ```
 
-Например: `10.11.0.138`.
+Например: `192.0.2.10`.
 
 ### 5.2 Установить NoMachine
 - Установить NoMachine на macOS (Server включается/поднимается).
 - Установить NoMachine client на Windows.
-- Подключение: `10.11.0.138:4000`.
+- Подключение: `192.0.2.10:4000`.
 
 Проверка порта на Windows:
 
 ```powershell
-Test-NetConnection -ComputerName 10.11.0.138 -Port 4000
+Test-NetConnection -ComputerName 192.0.2.10 -Port 4000
 ```
 
 ---
