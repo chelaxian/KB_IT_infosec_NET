@@ -184,7 +184,7 @@ Can not read scheme config from server
 
     SqlState: 28000
 
-    MessageText: no pg_hba.conf entry for host "192.168.213.204", user "IPAMSQLReadOps", database "LS", no encryption
+    MessageText: no pg_hba.conf entry for host "192.0.2.10", user "example_user", database "example_db", no encryption
 
     File: auth.c
 

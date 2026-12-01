@@ -1,12 +1,19 @@
+# Тестовый выпуск сертификата RDS
+
+Пример создаёт собственный удостоверяющий центр и предназначен для изолированного стенда. Для рабочей среды используйте утверждённую инфраструктуру удостоверяющего центра и требования вашей версии PAM. Сертификаты такого центра будут доверенными только после его безопасного распространения; закрытый ключ CA необходимо защищать отдельно. Значения DNS ниже — условные примеры.
+
 ```bash
 #!/bin/bash
-# Генерация self-signed CA + RDS server cert (RSA) + PFX, пароль: 1
+# Генерация тестового CA, сертификата сервера RDS и PFX
 
 set -euo pipefail
 
-CN="rds.indeed.step"
-PASS="1"
-WORKDIR="/tmp/rds-cert"
+CN="rds.example.test"
+umask 077
+read -r -s -p 'Пароль PFX: ' PAM_PFX_PASSWORD
+printf '\n'
+export PAM_PFX_PASSWORD
+WORKDIR="$(mktemp -d "${TMPDIR:-/tmp}/pam-rds-cert.XXXXXXXX")"
 DAYS_CA=3650
 DAYS_SRV=825   # можно 3650, но 825 чаще “без сюрпризов” в Windows политиках
 
@@ -24,7 +31,7 @@ x509_extensions = v3_ca
 C=RU
 ST=Moscow
 L=Moscow
-O=STEP
+O=Example
 OU=IT
 CN=IndeedPAM CA
 
@@ -52,7 +59,7 @@ req_extensions = v3_req
 C=RU
 ST=Moscow
 L=Moscow
-O=STEP
+O=Example
 OU=IT
 CN=${CN}
 
@@ -67,13 +74,8 @@ subjectAltName = @alt_names
 
 [ alt_names ]
 DNS.1 = ${CN}
-DNS.2 = *.indeed.step
-DNS.3 = indeed.step
-DNS.4 = ad.indeed.step
-DNS.5 = sql.indeed.step
-DNS.6 = mgmt.indeed.step
-DNS.7 = acs.indeed.step
-DNS.8 = ha.indeed.step
+DNS.2 = *.example.test
+DNS.3 = example.test
 EOF
 
 openssl req -new -key rds.key -out rds.csr -sha256 -config san.conf
@@ -92,16 +94,18 @@ openssl pkcs12 -export \
   -certfile ca.crt \
   -name "${CN}" \
   -out "${CN}.pfx" \
-  -passout "pass:${PASS}"
+  -passout env:PAM_PFX_PASSWORD
 
 # 5) Проверки
 echo "=== SERVER CERT (SAN/EKU) ==="
 openssl x509 -in rds.crt -text -noout | grep -A12 -E "Subject:|Issuer:|X509v3 Subject Alternative Name|X509v3 Extended Key Usage|X509v3 Key Usage|Basic Constraints"
 
 echo "=== PFX CONTENTS ==="
-openssl pkcs12 -in "${CN}.pfx" -info -noout -passin "pass:${PASS}"
+openssl pkcs12 -in "${CN}.pfx" -info -noout -passin env:PAM_PFX_PASSWORD
+unset PAM_PFX_PASSWORD
 
 echo "=== FILES ==="
+printf 'Каталог результата: %s\n' "$WORKDIR"
 ls -la
 
 ```
