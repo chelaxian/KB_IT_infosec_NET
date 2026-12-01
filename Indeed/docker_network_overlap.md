@@ -1,25 +1,148 @@
-# Пересечение подсетей Docker и сети каталога пользователей
+# Пересечение подсетей Docker с корпоративной сетью
 
-## Симптом и подтверждённый случай
+> **Версия:** Indeed PAM 3.4, Linux, Docker Compose · **Затронутые компоненты:** `pam-nginx`, `pam-core`, `pam-idp`, `pam-ls`, `pam-mc`, `pam-uc`
 
-В одной Linux-инсталляции Indeed PAM 3.4 после перезагрузок переставали запускаться разные компоненты, в том числе консоль управления и LogServer. При диагностике обнаружилось пересечение подсети Docker с корпоративной сетью, в которой находились контроллеры домена. После изменения подсетей контейнеров на сервере управления участник сообщил, что компоненты заработали.
+## Симптом
 
-Пересечение — одна из возможных причин сетевой недоступности, а не объяснение любой ошибки PAM или LDAPS. В частности, проверьте DNS, маршрутизацию, межсетевые экраны и сертификаты независимо.
+После перезагрузки сервера управления (в примере — после установки антивирусного агента) веб-интерфейс PAM перестал открываться: браузер долго ждёт ответа и завершает запрос ошибкой, форма аутентификации не появляется. При этом все контейнеры запущены и имеют статус `healthy`:
+
+```text
+root@pam-core:~# docker ps
+CONTAINER ID   IMAGE                                   STATUS                   NAMES
+1ad97e299164   .../indeed-pam-nginx:3.4.0-master...    Up 6 seconds (healthy)   pam-nginx
+575323b7044e   .../indeed-log-server:9.9.0             Up 6 seconds (healthy)   pam-ls
+d29d5a1f0714   .../indeed-pam-core:3.4.0-master...     Up 6 seconds (healthy)   pam-core
+70b6fdf0f001   .../indeed-pam-idp:3.4.0-master...      Up 6 seconds (healthy)   pam-idp
+e038b08697ae   .../indeed-pam-uc:3.4.0-master...       Up 6 seconds (healthy)   pam-uc
+fec3f7bc80a4   .../indeed-pam-mc:3.4.0-master...       Up 6 seconds (healthy)   pam-mc
+```
+
+Исключение файлов PAM в антивирусе и полное удаление агента не помогли — причина оказалась в сети.
+
+## Причина
+
+Docker создаёт для каждого компонента PAM отдельную bridge-сеть (`pam-core-network`, `pam-idp-network`, `pam-ls-network` и т. д.) и берёт подсети из своего пула по умолчанию (`172.16.0.0/12`). Если контроллеры домена или другие зависимости PAM находятся в такой же подсети, трафик к ним уходит не в корпоративную сеть, а в соседний контейнерный bridge. Тогда `pam-core` и `pam-idp` не могут обратиться к каталогу, а интерфейс «висит» на ожидании ответа.
+
+```mermaid
+flowchart LR
+    C["pam-core<br/>eth1: 172.18.0.4"] -->|"запрос к 172.18.7.21"| B["docker bridge<br/>pam-ls-network 172.18.0.0/16"]
+    B -.->|"адрес считается локальным,<br/>ответа нет"| X(("тупик"))
+    C -.->|"ожидаемый путь через шлюз"| DC[("Контроллер домена<br/>172.18.7.0/24")]
+```
 
 ## Диагностика
 
-1. Определите IP-адреса контроллеров каталога и других зависимостей PAM, в том числе адреса, возвращаемые DNS. Сравните их с адресным планом, включая VPN, сети филиалов и другие контейнерные хосты.
-2. На соответствующем сервере проверьте маршрут к каждому целевому адресу: `ip route get <адрес>`; сопоставьте вывод с ожидаемым интерфейсом и шлюзом.
-3. Изучите подсети Docker: `docker network ls`, затем `docker network inspect <имя_сети>`; сравните `IPAM`/`Subnet` с маршрутами и адресным планом. При необходимости отдельно проверьте маршруты и DNS из соответствующего контейнера доступными в нём средствами.
-4. Сопоставьте время сбоя с журналами PAM и изменениями сети. Совпадение адресов само по себе ещё не доказывает причину: проверьте, куда реально выбирается маршрут.
+**1. Адреса контейнеров по сетям**
 
-## Устранение и проверка
+```bash
+docker ps -q | xargs -I {} docker inspect -f \
+  '{{.Name}}{{range $k,$v := .NetworkSettings.Networks}} /{{$k}}: {{$v.IPAddress}}{{end}}' {}
+```
 
-Согласуйте свободные **частные** сети и маски, не пересекающиеся с существующей и планируемой адресацией. Измените сети компонентов по инструкции Indeed для установленной версии и схемы развёртывания; изменение существующих Docker-сетей может потребовать пересоздания контейнеров и прерывания сервиса. Не копируйте адреса из чужой инсталляции и не используйте публичные диапазоны без обоснования.
+```text
+/pam-nginx /pam-core-network: 172.16.221.2 /pam-idp-network: 172.21.0.2 /pam-ls-network: 172.18.0.2 /pam-mc-network: 172.19.0.3 /pam-uc-network: 172.20.0.2
+/pam-idp   /pam-idp-network: 172.21.0.3
+/pam-core  /pam-core-network: 172.16.221.3 /pam-ls-network: 172.18.0.4
+/pam-uc    /pam-uc-network: 172.20.0.3
+/pam-mc    /pam-mc-network: 172.19.0.2
+/pam-ls    /pam-ls-network: 172.18.0.3
+```
 
-До изменений сохраните конфигурацию и резервную копию мастера, запланируйте окно работ и откат. Затем проверьте маршруты до контроллеров домена, разрешение имён, защищённое LDAP-соединение, состояние компонентов и вход в консоль.
+Здесь сеть `pam-ls-network` занимает `172.18.0.0/16`, а контроллеры домена имеют адреса `172.18.7.x` — подсети пересекаются.
 
-## Источники и применимость
+**2. Маршрут и доступность из сетевого пространства каждого контейнера**
 
-- [Indeed: диагностика ошибки LDAP server is unavailable](https://support.indeed-id.ru/Knowledgebase/Article/View/osibka-pri-vxode-v-sistemu-pam-ldap-server-is-unavailable).
-- [Indeed PAM 3.5: изменение конфигурации и резервная копия мастера](https://docs.indeed-id.ru/privileged-access-manager/3.5/configuration-change/) — применение изменений прерывает текущие сессии. Для другой версии используйте соответствующий раздел её документации.
+```bash
+for c in pam-core pam-nginx pam-ls pam-idp; do
+  PID=$(docker inspect -f '{{.State.Pid}}' $c)
+  echo "== $c"; nsenter -t $PID -n ip route get 172.18.7.21
+  nsenter -t $PID -n ping -c1 -W1 172.18.7.21 >/dev/null && echo OK || echo FAIL
+done
+```
+
+```text
+== pam-core
+172.18.7.21 dev eth1 src 172.18.0.4 uid 0      # маршрут ведёт в docker-сеть pam-ls-network
+FAIL
+== pam-nginx
+172.18.7.21 dev eth3 src 172.18.0.2 uid 0
+FAIL
+== pam-ls
+172.18.7.21 dev eth0 src 172.18.0.3 uid 0
+FAIL
+== pam-idp
+172.18.7.21 via 172.21.0.1 dev eth0 src 172.21.0.3 uid 0
+FAIL
+```
+
+Признак проблемы: маршрут к контроллеру домена идёт через `dev ethN` с адресом источника из подсети контейнера (`172.18.0.x`), а не через шлюз `172.21.0.1`/корпоративный маршрут, и пинг не проходит. Для сравнения проверьте хост:
+
+```bash
+ip route get 172.18.7.21
+ip -4 addr show | grep -E 'br-|docker0'
+docker network inspect pam-ls-network -f '{{range .IPAM.Config}}{{.Subnet}}{{end}}'
+```
+
+## Решение
+
+Выберите свободные диапазоны, которых нет в адресном плане (VPN, филиалы, другие Docker-хосты), и задайте подсети сетей сервера управления явно. Файл — `/etc/indeed/indeed-pam/docker-compose.management-server.yml`; значения в `<...>` замените своими:
+
+```diff
+networks:
+  pam-ls-network:
+    name: pam-ls-network
+    driver: bridge
++    ipam:
++      config:
++        - subnet: <10.250.18.0/24>
+  pam-idp-network:
+    name: pam-idp-network
+    driver: bridge
++    ipam:
++      config:
++        - subnet: <10.250.21.0/24>
+```
+
+Аналогично задайте подсети для остальных сетей (`pam-core-network`, `pam-mc-network`, `pam-uc-network`), если они тоже пересекаются с адресным планом.
+
+Альтернатива для всего хоста — ограничить пул Docker в `/etc/docker/daemon.json` (затрагивает все новые сети):
+
+```json
+{
+  "default-address-pools": [
+    { "base": "<10.250.0.0/16>", "size": 24 }
+  ]
+}
+```
+
+Применение (сети пересоздаются, сервис недоступен на время работ):
+
+```bash
+sudo bash /etc/indeed/indeed-pam/scripts/stop-pam.sh
+# при правке daemon.json: sudo systemctl restart docker
+docker network ls | grep pam          # старые сети должны быть удалены
+docker network rm pam-ls-network       # при необходимости, если остались
+sudo bash /etc/indeed/indeed-pam/scripts/run-pam.sh
+```
+
+## Проверка
+
+```bash
+docker network inspect pam-ls-network -f '{{range .IPAM.Config}}{{.Subnet}}{{end}}'   # новая подсеть
+PID=$(docker inspect -f '{{.State.Pid}}' pam-core)
+nsenter -t $PID -n ip route get <IP_контроллера_домена>   # маршрут через шлюз, не через docker-bridge
+nsenter -t $PID -n ping -c1 -W1 <IP_контроллера_домена>   # OK
+```
+
+После этого страница входа открывается, а в `/etc/indeed/indeed-pam/logs/idp/errors.log` нет ошибок подключения к каталогу.
+
+## Профилактика
+
+- Перед установкой сверьте адресный план с `172.16.0.0/12` и `192.168.0.0/16`: Docker выбирает свободные подсети оттуда по порядку.
+- Фиксируйте подсети в compose-файлах, чтобы они не менялись после перезагрузки или добавления новых контейнеров.
+- Сравнивайте не только `ping` с хоста, но и маршрут из сетевого пространства контейнера (`nsenter ... ip route get`).
+
+## Источники
+
+- [Indeed: ошибка «LDAP server is unavailable»](https://support.indeed-id.ru/Knowledgebase/Article/View/osibka-pri-vxode-v-sistemu-pam-ldap-server-is-unavailable)
+- [Docker: default address pools](https://docs.docker.com/reference/cli/dockerd/#default-network-options)

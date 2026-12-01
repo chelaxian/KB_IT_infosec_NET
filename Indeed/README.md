@@ -21,6 +21,11 @@
 | SSH Proxy не доверяет серверу управления | [Цепочка CA на сервере доступа](ssh_proxy_gateway_ca.md) |
 | PamSU, OpenSSL, доверенные CA и контекст SSH | [Диагностика PamSU 3.4](pamsu_openssl_trust.md) |
 | Нет доступа к БД, отсутствует `uuid-ossp` | [PostgreSQL: подключение и расширения](pam3.3_fix_error_pgsql.md) |
+| Установка обрывается на 90%, `Connection refused` к PostgreSQL | [PostgreSQL: listen_addresses, pg_hba, DNS](postgresql_connection_refused_install.md) |
+| LDAP работает, LDAPS нет; два контроллера и SAN | [LDAPS и доверие к CA контроллера домена](ldaps_domain_controller_ca.md) |
+| PAM перестал пускать пользователей, сменился пароль служебной УЗ | [Ротация пароля служебной УЗ](service_account_rotation_lockout.md) |
+| Linux вне домена: УЗ `ipam`/`ipam_user`, sudo, порты | [Учётные записи и сетевые доступы Linux](linux_accounts_and_network_matrix.md) |
+| RDP из Remmina не подключается | [Remmina и параметр `session bpp`](rdp_remmina_session_bpp.md) |
 | Нет лидера Patroni или нарушена репликация | [Диагностика PostgreSQL HA и etcd](patroni_cluster_fix.md) |
 | NFS/SMB смонтировано, но запись недоступна | [Диагностика медиахранилища](media_storage_diagnostics.md) |
 | Конфликт пакетов Docker на РЕД ОС 8 | [Заметки по Docker на РЕД ОС](fix_RedoOS8_docker.md) |
