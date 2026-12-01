@@ -21,7 +21,7 @@
 | PamSU, OpenSSL, доверенные CA и контекст SSH | [Диагностика PamSU 3.4](pamsu_openssl_trust.md) |
 | Нет доступа к БД, отсутствует `uuid-ossp` | [PostgreSQL: подключение и расширения](pam3.3_fix_error_pgsql.md) |
 | Нет лидера Patroni или нарушена репликация | [Диагностика PostgreSQL HA и etcd](patroni_cluster_fix.md) |
-| NFS/SMB смонтировано, но запись недоступна | [Диагностика медиахранилища](media_storage_diagnostics.md) — завершение исходных инцидентов не подтверждено |
+| NFS/SMB смонтировано, но запись недоступна | [Диагностика медиахранилища](media_storage_diagnostics.md) |
 | Конфликт пакетов Docker на РЕД ОС 8 | [Заметки по Docker на РЕД ОС](fix_RedoOS8_docker.md) |
 | Нужен тестовый сертификат для RDS | [Тестовый CA и сертификат RDS](wild_rds_cert_gen.md) |
 
