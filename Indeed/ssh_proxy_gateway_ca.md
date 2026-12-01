@@ -1,15 +1,128 @@
-# SSH Proxy: неполная цепочка доверия на сервере доступа
+# SSH Proxy: «Unknown error occurred» из-за неполной цепочки доверия
 
-## Случай
+> **Версия:** Indeed PAM 3.4, раздельная установка (сервер управления + сервер доступа) · **Компонент:** `pam-ssh-proxy` на сервере доступа
 
-В инсталляции PAM 3.4 SSH-подключение через PAM не работало. При совместной диагностике обнаружили, что на сервере управления уже была нужная цепочка доверия, а на сервере доступа в файле CA отсутствовал корневой сертификат. После согласованного дополнения цепочки и перезапуска компонентов участник подтвердил успешное SSH-подключение. Проверенный случай относится к одному стенду; успешная проверка health endpoint сама по себе не доказывает полноценное подключение.
+## Симптом
+
+Сервисные операции и проверка ресурса в консоли работают, ресурс и учётная запись настроены, но подключение пользователя через SSH Proxy сразу закрывается:
+
+```text
+C:\> ssh "<пользователь_PAM>#<ресурс>#<ХОСТ>\<учётная_запись>##<пароль_PAM>@<сервер_доступа>" -p 2222
+Unknown error occurred.
+Connection closed by 10.0.0.18 port 2222
+```
+
+Порт доступен (`tnc 10.0.0.18 -P 2222` → `TcpTestSucceeded : True`), SSH Proxy отвечает и запрашивает отпечаток ключа, но авторизация через Core не завершается.
 
 ## Диагностика
 
-1. Определите, какой компонент и с какого хоста обращается к серверу управления, и проверьте доступность используемого имени и порта. Ошибка сети и ошибка доверия TLS требуют разных исправлений.
-2. Сравните сертификат сервера и цепочку его издателей с доверенными CA на сервере доступа и внутри соответствующего компонента, учитывая способ монтирования файлов. Убедитесь в подлинности и назначении корневого и промежуточного CA через владельца PKI.
-3. Проверяйте и доверие, и соответствие имени сертификату. `openssl s_client` без `-verify_hostname` и `-verify_return_error` не доказывает успешность проверки имени и может продолжить работу после ошибок проверки.
-4. Изменяйте файлы доверия только по инструкции для установленной версии PAM, сохранив резервную копию и согласовав перезапуск. Не подменяйте системное хранилище и не отключайте проверку TLS.
-5. После применения проверьте полное SSH-подключение через PAM и события аудита, а не только сетевой порт или health endpoint.
+**1. Контейнеры и порт**
 
-Источники: [Indeed PAM 3.4 — сертификаты](https://docs.indeed-id.ru/privileged-access-manager/3.4/preparation-for-installation/certificates/) и [OpenSSL s_client](https://docs.openssl.org/3.0/man1/openssl-s_client/).
+```bash
+docker ps -a        # pam-ssh-proxy, pam-gw-service, pam-nginx-access — Up (healthy)
+```
+
+```powershell
+tnc <сервер_доступа> -P 2222      # доступность порта с рабочей станции
+```
+
+**2. Адреса Core и IdP в настройках SSH Proxy**
+
+```bash
+cat /etc/indeed/indeed-pam/ssh-proxy/appsettings.json
+```
+
+```json
+{
+  "Settings": {
+    "CoreUrl": "https://pam-core.example.com/core",
+    "IdpUrl": "https://pam-core.example.com/idp",
+    "AccessServerAddress": "pam-gateway.example.com",
+    "LogLevel": "TRACE",
+    "LogStream": "FILE"
+  }
+}
+```
+
+`LogLevel: "TRACE"` включает расширенный журнал; файлы лежат в `/etc/indeed/indeed-pam/logs/ssh/`.
+
+**3. Health-проверка Core с сервера доступа**
+
+```bash
+sudo curl https://pam-core.example.com/core/health \
+  --cacert /etc/indeed/indeed-pam/ca-certificates/ca.crt
+```
+
+С хоста проверка проходит, значит сеть в порядке. Типичная ошибка при ручной проверке — опечатка в имени (`pam-core-example.com` вместо `pam-core.example.com` даёт `Could not resolve host`): сверяйте имя с `CoreUrl`.
+
+**4. Та же проверка из контейнера SSH Proxy** (в образе нет `curl`, но есть `wget`):
+
+```bash
+docker exec pam-ssh-proxy wget -S -O- 'https://pam-core.example.com/core/health'
+```
+
+```text
+Connecting to pam-core.example.com (10.0.0.17:443)
+error:0A000086:SSL routines:tls_post_process_server_certificate:certificate verify failed
+ssl_client: SSL_connect
+wget: error getting response: Connection reset by peer
+```
+
+`ping` из контейнера успешен, а TLS — нет: проблема в доверии к сертификату, а не в DNS или маршрутизации. Перезапуск `restart-pam.sh` ситуацию не меняет.
+
+**5. Содержимое файла доверенных CA и цепочка сервера**
+
+```bash
+openssl x509 -in /etc/indeed/indeed-pam/ca-certificates/ca.crt -noout -subject -issuer -dates
+openssl s_client -connect pam-core.example.com:443 -servername pam-core.example.com -showcerts </dev/null
+grep -c 'BEGIN CERTIFICATE' /etc/indeed/indeed-pam/ca-certificates/ca.crt
+```
+
+Цепочка сервера состояла из двух УЦ: подчинённого (`CN=Example-SUB-CA`, выпустил сертификат Core) и корневого (`CN=Example-ROOT-CA`). В `ca.crt` на сервере доступа лежал только подчинённый: `grep -c` вернул `1` вместо `2`. На сервере управления файл уже содержал оба сертификата, на сервер доступа его не скопировали.
+
+## Решение
+
+Добавьте корневой сертификат **в конец** `ca.crt`:
+
+```bash
+sudo cp /etc/indeed/indeed-pam/ca-certificates/ca.crt{,.bak}
+sudo sh -c 'cat <корневой_УЦ>.crt >> /etc/indeed/indeed-pam/ca-certificates/ca.crt'
+```
+
+Итоговый файл:
+
+```text
+-----BEGIN CERTIFICATE-----
+...подчинённый УЦ (CN=Example-SUB-CA)...
+-----END CERTIFICATE-----
+-----BEGIN CERTIFICATE-----
+...корневой УЦ (CN=Example-ROOT-CA)...
+-----END CERTIFICATE-----
+```
+
+Перезапустите компоненты и повторите проверку из контейнера:
+
+```bash
+sudo bash /etc/indeed/indeed-pam/scripts/restart-pam.sh
+docker exec pam-ssh-proxy wget -S -O- 'https://pam-core.example.com/core/health'
+```
+
+```text
+HTTP/1.1 200 OK
+{"Status":"Healthy","Entries":{"core-main-db":{"Status":"Healthy"},"core-jobs-db":{"Status":"Healthy"}}}
+```
+
+После этого SSH-подключение через PAM заработало.
+
+## Проверка
+
+- `wget` из `pam-ssh-proxy` возвращает `200 OK` и `"Status":"Healthy"`.
+- Команда `ssh "...@<сервер_доступа>" -p 2222` открывает оболочку целевого ресурса.
+- В журнале `/etc/indeed/indeed-pam/logs/ssh/` нет ошибок проверки сертификата, в аудите PAM появилась сессия.
+
+> Предупреждения `restart-pam.sh` вида `Cannot copy to bundle: /usr/local/share/ca-certificates/backup` и `does not contain exactly one certificate` означают, что в `ca-certificates/` лежат посторонние файлы и каталоги (например, `backup`). Храните резервные копии вне этого каталога.
+
+## Источники
+
+- [Indeed PAM 3.4: журналы](https://docs.indeed-id.ru/privileged-access-manager/3.4/problem-solving/logs/main-module-log/)
+- [Indeed PAM 3.4: сертификаты](https://docs.indeed-id.ru/privileged-access-manager/3.4/preparation-for-installation/certificates/)

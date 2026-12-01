@@ -1,0 +1,146 @@
+# LDAPS не работает, а LDAP работает: нет доверия к сертификату контроллера домена
+
+> **Версия:** Indeed PAM 3.x, Linux (сервер управления) · **Компоненты:** `pam-core`, `pam-idp`
+
+## Симптом
+
+После переключения подключения к каталогу с LDAP (389) на LDAPS (636) вход пользователей и синхронизация не работают. В журналах PAM по ключевым словам ничего внятного нет, а коллеги утверждают, что LDAPS в домене «работает». Проверки с сервера управления:
+
+```bash
+curl -v ldaps://example.local:636 \
+  --cacert /etc/indeed/indeed-pam/ca-certificates/ca.crt \
+  -u 'app_ldap_pam@example.local'
+```
+
+```text
+* Connected to example.local (192.0.2.10) port 636
+* TLSv1.2 (IN), TLS handshake, Certificate (11):
+* TLSv1.2 (OUT), TLS alert, unknown CA (560):
+* SSL certificate problem: unable to get local issuer certificate
+curl: (60) SSL certificate problem: unable to get local issuer certificate
+```
+
+```bash
+env LDAPTLS_CACERT=/etc/indeed/indeed-pam/ca-certificates/ca.crt \
+  ldapsearch -x -LLL -H ldaps://example.local:636 \
+  -D 'CN=app_ldap_pam,OU=Service,DC=example,DC=local' -W -b 'DC=example,DC=local'
+```
+
+```text
+ldap_sasl_bind(SIMPLE): Can't contact LDAP server (-1)
+```
+
+## Причина
+
+Контроллеры домена отдают LDAPS-сертификат, выпущенный внутренним УЦ предприятия, а в `ca.crt` PAM лежит другой сертификат (или только часть цепочки). Из-за этого `openssl` не может построить цепочку:
+
+```bash
+openssl s_client -connect example.local:636 \
+  -CAfile /etc/indeed/indeed-pam/ca-certificates/ca.crt -showcerts </dev/null
+```
+
+```text
+depth=0 CN=dc1.example.local
+verify error:num=20:unable to get local issuer certificate
+verify error:num=21:unable to verify the first certificate
+---
+Certificate chain
+ 0 s:CN=dc1.example.local
+   i:CN=example-DC2-CA                 ← издатель сертификата DC
+```
+
+Сравните `issuer` сертификата контроллера и `subject` сертификата в `ca.crt`:
+
+```bash
+openssl s_client -connect dc1.example.local:636 </dev/null 2>/dev/null | openssl x509 -noout -subject -issuer
+openssl x509 -in /etc/indeed/indeed-pam/ca-certificates/ca.crt -noout -subject
+```
+
+```text
+subject=CN=dc1.example.local
+issuer=CN=example-DC2-CA
+subject=CN=example-ROOT-CA                ← в ca.crt лежит другой УЦ
+```
+
+## Решение
+
+1. Получите сертификаты УЦ, которыми выпущены LDAPS-сертификаты **всех** контроллеров (корневой и промежуточные). Их экспортируют из оснастки Certification Authority или центра сертификации AD CS в формате Base-64 (`.cer`).
+2. Положите их в `ca.crt` — один файл, сертификаты подряд (промежуточные, затем корневой):
+
+```bash
+cat sub-ca.cer root-ca.cer | sudo tee /etc/indeed/indeed-pam/ca-certificates/ca.crt >/dev/null
+sudo grep -c 'BEGIN CERTIFICATE' /etc/indeed/indeed-pam/ca-certificates/ca.crt
+```
+
+3. Если контроллеры выпущены разными УЦ, добавьте цепочки всех УЦ.
+4. Проверьте подключение к общему имени домена **и** к каждому контроллеру по FQDN:
+
+```bash
+for h in example.local dc1.example.local dc2.example.local; do
+  echo "== $h"
+  openssl s_client -connect $h:636 -servername $h \
+    -CAfile /etc/indeed/indeed-pam/ca-certificates/ca.crt -verify_return_error </dev/null 2>&1 | grep -E 'Verify return code|verify error'
+done
+```
+
+Для каждого имени должно быть `Verify return code: 0 (ok)`. Если проверка проходит для отдельных контроллеров, но не для `example.local`, в сертификате нет общего имени домена: нужен сертификат с SAN `DNS: example.local`:
+
+```ini
+[ alt_names ]
+DNS.1 = dc1.example.local
+DNS.2 = example.local
+```
+
+### Два контроллера и ошибка имени
+
+Если УЦ добавлен, но проверка по общему имени домена не проходит:
+
+```text
+curl: (60) SSL: no alternative certificate subject name matches target host name 'example.local'
+```
+
+В сертификатах контроллеров нет Subject Alternative Name `example.local`: имена выпущены только на FQDN контроллеров. Два рабочих варианта:
+
+1. **Подключить PAM к конкретному контроллеру** (`dc1.example.local`) — быстрое решение, но без балансировки: при падении этого DC PAM теряет каталог.
+2. **Перевыпустить сертификаты контроллеров** с именами контроллера и домена в SAN (см. `alt_names` выше) и настроить DNS-имя домена на оба DC.
+
+Если у каждого контроллера свой издатель (два УЗ в одном домене), доверенными нужно сделать сертификаты **обоих** УЗ:
+
+```bash
+sudo mkdir -p /usr/local/share/ca-certificates/extra
+sudo cp dc1-ca.crt dc2-ca.crt /usr/local/share/ca-certificates/extra/
+curl -v ldaps://dc2.example.local:636 --capath /usr/local/share/ca-certificates/extra/   -u 'app_ldap_pam@example.local'
+```
+
+Примените изменения:
+
+```bash
+sudo bash /etc/indeed/indeed-pam/scripts/stop-pam.sh
+sudo bash /etc/indeed/indeed-pam/scripts/run-pam.sh
+```
+
+## Параметры подключения к каталогу
+
+`/etc/indeed/indeed-pam/core/appsettings.json` и `/etc/indeed/indeed-pam/idp/appsettings.json`:
+
+```diff
+"Id": "ad",
+"ConnectorType": "Ldap",
+"LdapServerType": "ActiveDirectory",
+"Domain": "example.local",
+-"Port": 389,
++"Port": 636,
+-"SecureSocketLayer": false,
++"SecureSocketLayer": true,
+```
+
+## Проверка
+
+- `openssl s_client` и `curl` возвращают успех для домена и каждого контроллера.
+- `ldapsearch` с `LDAPTLS_CACERT` выдаёт записи каталога.
+- Вход доменного пользователя в консоль PAM работает, в `/etc/indeed/indeed-pam/logs/idp/errors.log` нет ошибок LDAP.
+
+## Источники
+
+- [Indeed PAM: проблемы с LDAPS](https://docs.indeed-id.ru/privileged-access-manager/3.4/problem-solving/)
+- [OpenSSL s_client](https://docs.openssl.org/3.0/man1/openssl-s_client/)
