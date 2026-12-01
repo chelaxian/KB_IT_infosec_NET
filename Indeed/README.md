@@ -15,7 +15,9 @@
 | --- | --- |
 | Ошибки развёртывания, LDAPS, LogServer и Windows | [Сборник ошибок Indeed PAM](errors_indeed_pam.md) |
 | Мастер останавливается на сертификатах, `CA check: False` | [Проверка цепочки CA при установке PAM 3.2](certificates_installation_ca_check.md) |
+| ConsoleApp не находит существующий ресурс | [Регистр имени ресурса в ConsoleApp](consoleapp_resource_case.md) |
 | Компоненты недоступны при пересечении адресов | [Подсети Docker и корпоративная сеть](docker_network_overlap.md) |
+| Проверка пароля SSH не завершается из-за приглашения | [Язык приглашения в SSH-шаблоне](ssh_service_template_prompt.md) |
 | PamSU, OpenSSL, доверенные CA и контекст SSH | [Диагностика PamSU 3.4](pamsu_openssl_trust.md) |
 | Нет доступа к БД, отсутствует `uuid-ossp` | [PostgreSQL: подключение и расширения](pam3.3_fix_error_pgsql.md) |
 | Нет лидера Patroni или нарушена репликация | [Диагностика PostgreSQL HA и etcd](patroni_cluster_fix.md) |
