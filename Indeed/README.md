@@ -27,5 +27,3 @@
 
 - Документация Indeed PAM: [2.10](https://docs.indeed-id.ru/privileged-access-manager/2.10/intro/) · [3.2](https://docs.indeed-id.ru/privileged-access-manager/3.2/intro/) · [3.4](https://docs.indeed-id.ru/privileged-access-manager/3.4/intro/) · [3.5](https://docs.indeed-id.ru/privileged-access-manager/3.5/intro/).
 - [Обучающий портал Indeed](https://edu.indeed-id.ru/) и [база знаний поддержки](https://support.indeed-id.ru/).
-
-Новые примеры обезличены; ранее опубликованные материалы требуют отдельной проверки на конфиденциальные данные. Не размещайте в публичной базе реальные учётные данные, ключи, внутренние адреса, конфигурации и сведения о заказчиках. Статус технической проверки указан в каждой заметке; отдельный случай не гарантирует применимость решения в другой среде.
