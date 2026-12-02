@@ -1,23 +1,108 @@
-# Ошибка запуска PowerShell-сценария при установке сервера доступа
+# Установка PAM на Windows: подготовка серверов и ошибка запуска PowerShell-сценария
 
-## Сначала определите причину
+Подготовка Windows-серверов для компонентов PAM (сервер управления на IIS, сервер доступа на роли RDS) и разбор типичной ошибки запуска установочного сценария.
 
-Ошибка запуска установочного сценария Windows не обязательно связана с Execution Policy. Сохраните точный текст ошибки и журнал установки, предварительно исключив из них секреты. Проверьте происхождение сценария, его целостность, подпись, требования вашей версии PAM и полномочия запускающей учётной записи.
+## Подготовка Windows-сервера
 
-В PowerShell на соответствующем сервере проверьте политики всех областей:
-
-```powershell
-Get-ExecutionPolicy -List
+```mermaid
+flowchart LR
+    A[Домен, DNS, время] --> B[Роли IIS / RDS]
+    B --> C[Сертификаты]
+    C --> D[Доступ к БД и каталогу]
+    D --> E[Установка компонентов]
+    E --> F[Проверка конфигов и портов]
 ```
 
-`MachinePolicy` и `UserPolicy`, заданные групповой политикой, имеют более высокий приоритет. Также проверьте, не блокируют ли запуск AppLocker или другие корпоративные средства контроля. Изменения таких правил согласуются с администратором безопасности; автоматический обход не является исправлением причины.
+| Шаг | Что сделать |
+| --- | --- |
+| Домен | ввести серверы в домен, настроить DNS и синхронизацию времени |
+| Роли | сервер управления: IIS и ASP.NET; сервер доступа: роль RDS (RemoteApp) |
+| Сертификаты | серверный сертификат с FQDN в SAN, корневой и промежуточный CA в доверенных |
+| База данных | MS SQL или PostgreSQL, учётная запись `IPAMSQLServiceOps` |
+| Секреты | сгенерировать секрет и хеш приложений, ключ SSH Proxy утилитой ConsoleApp |
 
-## Исправление
+Генерация секретов и ключа SSH Proxy (каталог `Indeed.PAM\Misc\ConsoleApp`):
 
-Следуйте инструкции Indeed для используемой версии и схемы установки. Если сообщение указывает на блокировку проверенного и доверенного файла, разберите его подпись и отметку о загрузке, затем примените разрешённый организацией способ запуска. При необходимости согласованное изменение области `Process` действует только в текущем сеансе и не отменяет политику, заданную GPO. Не меняйте общесистемную политику без необходимости и не восстанавливайте её произвольным значением: первоначальная настройка могла отличаться от `Restricted`.
+```powershell
+cd .\Indeed.PAM\Misc\ConsoleApp
+.\Pam.ConsoleApp.exe generate-secret
+.\Pam.ConsoleApp.exe generate-host-key --size 4096
+```
 
-После исправления повторите предусмотренный документацией шаг установки и проверьте журналы и состояние компонентов. Само изменение политики выполнения не гарантирует успешного развёртывания.
+Сохраните значения секрета, его хеша и ключа в защищённом хранилище: они понадобятся в конфигах Core, IdP, Gateway и SSH Proxy (см. [Файлы конфигурации](config_files_locations.md)).
 
-Для ориентира: в [документации Indeed PAM 3.5 для основной схемы на Windows](https://docs.indeed-id.ru/privileged-access-manager/3.5/installation/basic-windows/) мастер запускается командой `sudo bash run-wizard.sh` на подготовленном Linux-хосте. Не следует предполагать, что файл `indeed-pam-wizard.ps1` есть во всех версиях и схемах.
+## Проверки перед установкой
 
-Источник по областям и приоритету политик: [Microsoft — about_Execution_Policies](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_execution_policies?view=powershell-5.1).
+```powershell
+# доступность HAProxy / сервера управления / БД
+tnc -ComputerName <pam-core> -Port 443
+tnc -ComputerName <db-host>  -Port 5432      # или 1433 для MS SQL
+
+# проверка цепочки сертификата
+certutil -verify -urlfetch C:\temp\<ca>.cer
+
+# тестовый сертификат для проверки (только для лаборатории)
+New-SelfSignedCertificate -DnsName <pam-acsrv1.example.lab> -CertStoreLocation cert:\LocalMachine\My
+```
+
+Проверка подключения к MS SQL через UDL-файл: создайте `sqltest.udl` и откройте его двойным щелчком, либо проверьте строку подключения:
+
+```text
+Provider=SQLOLEDB.1;Persist Security Info=False;User ID=IPAMSQLServiceOps;Data Source=<PAM-MGMT1>\SQLEXPRESS
+```
+
+## Ошибка запуска PowerShell-сценария
+
+Ошибка запуска установочного сценария не обязательно связана с Execution Policy. Сначала сохраните точный текст ошибки и журнал установки без секретов, проверьте происхождение и целостность сценария.
+
+### Диагностика
+
+```powershell
+# политики во всех областях (MachinePolicy / UserPolicy из GPO приоритетнее)
+Get-ExecutionPolicy -List
+
+# подпись сценария
+Get-AuthenticodeSignature .\<script>.ps1 | Format-List Status,SignerCertificate
+
+# отметка «загружен из интернета» (Zone.Identifier)
+Get-Item .\<script>.ps1 -Stream Zone.Identifier -ErrorAction SilentlyContinue
+
+# контроль приложений
+Get-AppLockerPolicy -Effective | Select-Object -ExpandProperty RuleCollections | Select-Object -First 5
+```
+
+Ориентиры:
+
+| Сообщение | Причина | Решение |
+| --- | --- | --- |
+| `файл не может быть загружен, так как выполнение сценариев отключено` | политика `Restricted` / `AllSigned` | выбрать допустимый способ запуска (см. ниже) |
+| `...is not digitally signed` | политика требует подписи, сценарий не подписан | использовать подписанную поставку Indeed |
+| то же, при `RemoteSigned` | файл помечен как скачанный | снять блокировку после проверки происхождения: `Unblock-File` |
+| `Set-ExecutionPolicy: ... переопределяется политикой` | значение задано через GPO | согласовать изменение GPO; локально не обойти |
+| блокировка без сообщения политики | AppLocker / WDAC | согласовать правило с администратором ИБ |
+
+### Допустимые способы запуска
+
+Если файл получен из доверенного источника и проверен, снимите блокировку и запустите в сеансе с ограниченной областью действия политики:
+
+```powershell
+Unblock-File .\<script>.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\<script>.ps1 <параметры>
+```
+
+Значение `Bypass` действует только для этого процесса и не меняет общесистемную политику. Если политика задана GPO, параметр `-ExecutionPolicy` может быть проигнорирован: используйте вариант с согласованием правил. Не меняйте политику уровня `LocalMachine` без необходимости и не восстанавливайте её произвольным значением.
+
+После запуска проверьте журналы и состояние компонентов:
+
+```powershell
+Get-Service | Where-Object Name -match 'Pam|Indeed'
+Get-EventLog -LogName Application -Newest 30 -EntryType Error
+```
+
+> В документации Indeed PAM 3.5 основная схема для Windows запускает мастер командой `sudo bash run-wizard.sh` на подготовленном Linux-хосте; файл `indeed-pam-wizard.ps1` есть не во всех версиях и схемах. См. [Мастер конфигурации](wizard.md).
+
+## Источники
+
+- [Microsoft: about_Execution_Policies](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_execution_policies?view=powershell-5.1)
+- [Indeed PAM 3.5: основная схема на Windows](https://docs.indeed-id.ru/privileged-access-manager/3.5/installation/basic-windows/)
+
