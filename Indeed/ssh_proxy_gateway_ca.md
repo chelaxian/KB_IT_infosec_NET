@@ -53,7 +53,7 @@ sudo curl https://pam-core.example.com/core/health \
   --cacert /etc/indeed/indeed-pam/ca-certificates/ca.crt
 ```
 
-С хоста проверка проходит, значит сеть в порядке. Типичная ошибка при ручной проверке — опечатка в имени (`pam-core-example.com` вместо `pam-core.example.com` даёт `Could not resolve host`): сверяйте имя с `CoreUrl`.
+Успешная проверка с хоста подтверждает доступность из этого сетевого пространства; отдельно проверьте контейнер. Типичная ошибка при ручной проверке — опечатка в имени (`pam-core-example.com` вместо `pam-core.example.com` даёт `Could not resolve host`): сверяйте имя с `CoreUrl`.
 
 **4. Та же проверка из контейнера SSH Proxy** (в образе нет `curl`, но есть `wget`):
 
@@ -62,7 +62,7 @@ docker exec pam-ssh-proxy wget -S -O- 'https://pam-core.example.com/core/health'
 ```
 
 ```text
-Connecting to pam-core.example.com (10.0.0.17:443)
+Connecting to pam-core.example.com (192.0.2.17:443)
 error:0A000086:SSL routines:tls_post_process_server_certificate:certificate verify failed
 ssl_client: SSL_connect
 wget: error getting response: Connection reset by peer
@@ -85,8 +85,9 @@ grep -c 'BEGIN CERTIFICATE' /etc/indeed/indeed-pam/ca-certificates/ca.crt
 Добавьте корневой сертификат **в конец** `ca.crt`:
 
 ```bash
-sudo cp /etc/indeed/indeed-pam/ca-certificates/ca.crt{,.bak}
-sudo sh -c 'cat <корневой_УЦ>.crt >> /etc/indeed/indeed-pam/ca-certificates/ca.crt'
+sudo install -m 0600 /etc/indeed/indeed-pam/ca-certificates/ca.crt /root/pam-ca-backup.crt
+# После проверки источника и цепочки добавьте корневой CA к рабочему набору:
+sudo sh -c 'cat root-ca.crt >> /etc/indeed/indeed-pam/ca-certificates/ca.crt'
 ```
 
 Итоговый файл:
@@ -103,7 +104,8 @@ sudo sh -c 'cat <корневой_УЦ>.crt >> /etc/indeed/indeed-pam/ca-certifi
 Перезапустите компоненты и повторите проверку из контейнера:
 
 ```bash
-sudo bash /etc/indeed/indeed-pam/scripts/restart-pam.sh
+cd /etc/indeed/indeed-pam
+sudo bash scripts/restart-pam.sh
 docker exec pam-ssh-proxy wget -S -O- 'https://pam-core.example.com/core/health'
 ```
 

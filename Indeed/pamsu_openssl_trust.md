@@ -16,7 +16,7 @@ flowchart LR
 
 **Симптом:** установка `pamsu` через `dpkg` не выполняется или пакет не подходит.
 
-На системах семейства RHEL (Oracle Linux, РЕД ОС, CentOS) ставится **rpm**, а не deb. Тип пакета выбирается по версии OpenSSL на хосте:
+На системах семейства RHEL (Oracle Linux, РЕД ОС, CentOS) ставится **rpm**, а не deb. Выбор варианта зависит от совместимости с ОС и библиотеками; документация рекомендует начать с последней OSSL-версии, а при ошибках проверить более ранний вариант:
 
 ```bash
 cat /etc/os-release
@@ -45,7 +45,7 @@ sudo rpm -i "indeed-pam.pamsu-ossl(1.1.1s)-v3.4.0-master.<сборка>.x64.rpm"
         libc.so.6(GLIBC_2.18)(64bit) нужен для pamsu-3.4.0.master.<сборка>-1.x86_64
 ```
 
-Используйте пакет **1.1.1s**: он ставится без ошибок.
+В описанном окружении пакет **1.1.1s** установился успешно. На других системах проверяйте зависимости и совместимость отдельно.
 
 После установки задайте адреса компонентов в `/etc/pamsu.conf` (по умолчанию там стоят заглушки):
 
@@ -76,7 +76,7 @@ curl https://pam-core.example.com/core/ -vvv
 
 **Сетевой доступ.** PamSU обращается **напрямую** к серверу управления: к IdP — для аутентификации пользователя при выполнении команды, к Core — для проверки права использовать `pamsu`. К серверу доступа (gateway) подключаться не требуется. Поэтому нужно открыть **TCP 443 от ресурса до сервера управления** (в отказоустойчивой схеме — до балансировщиков). Если правила были только в одну сторону (от PAM к ресурсам), PamSU выдаёт «нет связи с Core».
 
-В `/etc/pamsu.conf` проверьте URL Core и IdP: пробуйте значение с `/` в конце и без.
+В `/etc/pamsu.conf` проверьте URL Core и IdP по схеме и документации установленной версии.
 
 ## 3. Доверие к сертификату на хосте с собственной сборкой OpenSSL
 
@@ -87,7 +87,8 @@ openssl s_client -connect pam-core.example.com:443 -servername pam-core.example.
 #   verify error:num=20:unable to get local issuer certificate
 #   verify error:num=21:unable to verify the first certificate
 
-openssl s_client -connect pam-core.example.com:443 -CAfile /etc/pki/tls/certs/ca-bundle.crt
+openssl s_client -connect pam-core.example.com:443 -servername pam-core.example.com \
+  -verify_hostname pam-core.example.com -verify_return_error -CAfile /etc/pki/tls/certs/ca-bundle.crt </dev/null
 ```
 
 ```bash
@@ -110,14 +111,15 @@ trust list --filter=ca-anchors | grep -i -B2 -A5 'Example-ROOT-CA'
 openssl verify -CAfile /etc/pki/tls/certs/ca-bundle.crt <(openssl s_client -connect pam-core.example.com:443 </dev/null 2>/dev/null | openssl x509)
 ```
 
-**Шаг 2.** Свяжите стандартные пути OpenSSL с хранилищем Oracle Linux:
+**Шаг 2.** Проверьте фактические пути доверия и их тип до изменения ссылок:
 
 ```bash
-sudo mkdir -p /etc/ssl
-sudo ln -sf /etc/pki/tls/certs/ca-bundle.crt /etc/ssl/cert.pem
-sudo ln -sf /etc/pki/tls/certs               /etc/ssl/certs
-sudo ln -sf /etc/pki/tls/certs/ca-bundle.crt /etc/pki/tls/cert.pem
+ls -ld /etc/ssl /etc/ssl/certs /etc/ssl/cert.pem /etc/pki/tls/cert.pem
+readlink -f /etc/ssl/certs /etc/ssl/cert.pem /etc/pki/tls/cert.pem
+openssl version -d
 ```
+
+В описанном окружении нестандартные пути OpenSSL потребовали настройки системных ссылок. Состав и расположение хранилища зависят от ОС и пакета: проверьте ссылки и зависимости с администратором ОС до изменения. Команда `ln -sf` с существующим каталогом назначения может создать ссылку **внутри** каталога, а не заменить его.
 
 **Шаг 3.** Установите пакет `pamsu` (раздел 1) и проверьте:
 
@@ -160,7 +162,7 @@ sudo sshd -t && sudo systemctl restart sshd
 
 Сообщение означает, что для пары «ресурс + учётная запись» PAM не нашёл разрешения. Проверьте:
 
-- **Имя ресурса в PAM** должно совпадать с `hostname` ресурса. DNS-имя и IP для этого не используются: они нужны только для подключения. PAM сам сокращает FQDN до NetBIOS-имени, поэтому ресурс `srv-2.example.com` надо вести как `SRV-2` (сверяйте с `hostname` и `hostname -f`).
+- Сверьте имя ресурса в PAM с `hostname` и `hostname -f` на Linux-хосте; правила сопоставления зависят от способа добавления ресурса и версии. В одном окружении требовалось короткое имя хоста.
 - В политике разрешён запуск `pamsu` для этой УЗ и ресурса.
 - Пользователь запускает команду из PAM-сессии под нужной УЗ (`ipam_user`).
 
