@@ -43,7 +43,7 @@ fatal: [localhost]: FAILED! => changed=false
 └── selfsigned/                    ← CA, который создаёт сам установщик
 ```
 
-Для каждого сервера нужны **все три** файла. Если в каталоге хоста лежит только `pam.pfx`, установщик сообщает, что `pam.crt` и `pam.key` не найдены. Если каталога хоста нет вовсе, он создаётся пустым и установщик пытается сгенерировать самоподписанный сертификат.
+Состав файлов и этап извлечения зависят от сценария и версии установщика. Сверьте ожидаемые пути в журнале и документации, прежде чем заменять файлы.
 
 ## Диагностика
 
@@ -52,7 +52,8 @@ fatal: [localhost]: FAILED! => changed=false
 ```bash
 CERT_DIR=/opt/IndeedPAM_3.2.1_RU/indeed-pam/workdir/target/certs/pamaccess.example.com
 
-# пароль pfx вводится интерактивно (-passin stdin), чтобы он не попал в историю команд
+# Пароль PFX запрашивается интерактивно; ограничьте права до создания ключа
+umask 077
 openssl pkcs12 -in "$CERT_DIR/pam.pfx" -nokeys -clcerts -out "$CERT_DIR/pam.crt"
 openssl pkcs12 -in "$CERT_DIR/pam.pfx" -nocerts -nodes   -out "$CERT_DIR/pam.key"
 chmod 600 "$CERT_DIR/pam.key"
@@ -66,7 +67,7 @@ openssl x509 -in /opt/IndeedPAM_3.2.1_RU/indeed-pam/workdir/target/ca-certificat
 grep -c 'BEGIN CERTIFICATE' /opt/IndeedPAM_3.2.1_RU/indeed-pam/workdir/target/ca-certificates/ca.crt
 ```
 
-`issuer` сертификата сервера должен совпадать с `subject` одного из сертификатов в `ca.crt`. Если нет (например, сертификат выпущен публичным промежуточным УЦ, а в `ca.crt` лежит другой УЦ) — это и есть `CA check: False`.
+Сопоставьте `issuer` сертификата сервера с `subject` промежуточного CA. Совпадение имён само по себе не подтверждает подпись и доверие: проверьте полную цепочку через `openssl verify`. Команда `openssl x509` показывает только первый сертификат PEM-файла, а `grep -c` — число сертификатов.
 
 **3. Проверка цепочки так, как её делает установщик**
 
@@ -77,7 +78,11 @@ openssl verify \
 # ожидаемо: .../pam.crt: OK
 ```
 
-Если промежуточный УЦ не входит в `ca.crt`, укажите его как `-untrusted <intermediate>.crt` — так проверка покажет, чего не хватает.
+Для отдельной проверки предоставьте корневой CA и промежуточный сертификат явно:
+
+```bash
+openssl verify -CAfile root-ca.crt -untrusted intermediate-ca.crt "$CERT_DIR/pam.crt"
+```
 
 ## Решение
 
@@ -85,16 +90,17 @@ openssl verify \
 
 ```bash
 openssl pkcs12 -in "$CERT_DIR/pam.pfx" -nokeys -cacerts \
-  -out /opt/IndeedPAM_3.2.1_RU/indeed-pam/workdir/target/ca-certificates/ca.crt
+  -out ca-from-pfx.crt
 ```
 
-Если в pfx только конечный сертификат (команда не вывела сертификатов), скачайте промежуточный и корневой УЦ у издателя и объедините:
+Проверьте содержимое `ca-from-pfx.crt`: PFX может не содержать полной цепочки или доверенного корня. Получите недостающие сертификаты от владельца PKI и сформируйте отдельный файл:
 
 ```bash
-cat intermediate-ca.crt root-ca.crt > /opt/IndeedPAM_3.2.1_RU/indeed-pam/workdir/target/ca-certificates/ca.crt
+cat intermediate-ca.crt root-ca.crt > ca-chain.crt
+openssl verify -CAfile ca-chain.crt "$CERT_DIR/pam.crt"
 ```
 
-Повторите `openssl verify` для **каждого** сервера. Когда оба проверяются как `OK`, запустите установку заново: шаг сертификатов проходит и установка переходит к следующим этапам.
+Повторите `openssl verify` для **каждого** сервера. После проверки сохраните прежний файл CA и передайте проверенную цепочку мастеру согласно процедуре установленной версии. Затем повторите шаг установки и проверьте журнал.
 
 ## Если используется самоподписанный CA Indeed
 
