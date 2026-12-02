@@ -65,25 +65,25 @@ subject=CN=example-ROOT-CA                ← в ca.crt лежит другой 
 ## Решение
 
 1. Получите сертификаты УЦ, которыми выпущены LDAPS-сертификаты **всех** контроллеров (корневой и промежуточные). Их экспортируют из оснастки Certification Authority или центра сертификации AD CS в формате Base-64 (`.cer`).
-2. Положите их в `ca.crt` — один файл, сертификаты подряд (промежуточные, затем корневой):
+2. Подготовьте отдельный файл с необходимыми сертификатами CA; сохраните существующий файл доверия, так как он может использоваться другими компонентами:
 
 ```bash
-cat sub-ca.cer root-ca.cer | sudo tee /etc/indeed/indeed-pam/ca-certificates/ca.crt >/dev/null
-sudo grep -c 'BEGIN CERTIFICATE' /etc/indeed/indeed-pam/ca-certificates/ca.crt
+cat sub-ca.cer root-ca.cer > directory-ca-chain.crt
+grep -c 'BEGIN CERTIFICATE' directory-ca-chain.crt
 ```
 
-3. Если контроллеры выпущены разными УЦ, добавьте цепочки всех УЦ.
+3. Если контроллеры выпущены разными УЦ, проверьте цепочки всех УЦ. Добавьте их к существующему набору доверия согласно процедуре своей версии PAM, сохраняя ранее нужные сертификаты.
 4. Проверьте подключение к общему имени домена **и** к каждому контроллеру по FQDN:
 
 ```bash
 for h in example.local dc1.example.local dc2.example.local; do
   echo "== $h"
   openssl s_client -connect $h:636 -servername $h \
-    -CAfile /etc/indeed/indeed-pam/ca-certificates/ca.crt -verify_return_error </dev/null 2>&1 | grep -E 'Verify return code|verify error'
+    -CAfile /etc/indeed/indeed-pam/ca-certificates/ca.crt -verify_hostname "$h" -verify_return_error </dev/null 2>&1 | grep -E 'Verify return code|verify error'
 done
 ```
 
-Для каждого имени должно быть `Verify return code: 0 (ok)`. Если проверка проходит для отдельных контроллеров, но не для `example.local`, в сертификате нет общего имени домена: нужен сертификат с SAN `DNS: example.local`:
+Для каждого имени должно быть `Verify return code: 0 (ok)`. Если проверка отдельных контроллеров проходит, а общего имени — нет, проверьте SAN, возвращаемые DNS адреса и доверие для каждого DC. При ошибке имени нужен сертификат с SAN `DNS: example.local`:
 
 ```ini
 [ alt_names ]
@@ -112,15 +112,13 @@ curl: (60) SSL: no alternative certificate subject name matches target host name
 # 1. Адреса всех контроллеров домена
 nslookup example.local
 
-# 2. Поочерёдно привяжите каждый адрес к имени домена
-echo "192.0.2.10 example.local" | sudo tee -a /etc/hosts
-
-# 3. Проверьте LDAPS с цепочкой CA
-curl -v ldaps://example.local --cacert /etc/indeed/indeed-pam/ca-certificates/ca.crt \
-  -u '<read_account>@example.local'
+# 2. Проверьте каждый адрес, сохраняя DNS-имя для SNI и проверки SAN
+openssl s_client -connect 192.0.2.10:636 -servername example.local \
+  -verify_hostname example.local -verify_return_error \
+  -CAfile /etc/indeed/indeed-pam/ca-certificates/ca.crt </dev/null
 ```
 
-Уберите добавленную строку из `/etc/hosts`, если проверка не прошла, и повторите с адресом следующего контроллера. Если ни один контроллер не подошёл, остаются три пути:
+Повторите команду с адресом каждого контроллера. Если ни один контроллер не подошёл, остаются три пути:
 
 | Вариант | Комментарий |
 | --- | --- |
@@ -128,7 +126,7 @@ curl -v ldaps://example.local --cacert /etc/indeed/indeed-pam/ca-certificates/ca
 | Проверить обновление PAM | Сверьте изменения для своей версии с поддержкой Indeed |
 | Отключить проверку сертификата | небезопасно: соединение уязвимо к атаке MITM |
 
-Если у каждого контроллера свой издатель (два удостоверяющих центра в одном домене), доверенными нужно сделать сертификаты **обоих** УЗ:
+Если у каждого контроллера свой издатель (два удостоверяющих центра в одном домене), доверенными нужно сделать сертификаты **обоих** удостоверяющих центров:
 
 ```bash
 sudo mkdir -p /usr/local/share/ca-certificates/extra
@@ -140,8 +138,9 @@ curl -v ldaps://dc2.example.local:636 -u 'app_ldap_pam@example.local'
 Примените изменения:
 
 ```bash
-sudo bash /etc/indeed/indeed-pam/scripts/stop-pam.sh
-sudo bash /etc/indeed/indeed-pam/scripts/run-pam.sh
+cd /etc/indeed/indeed-pam
+sudo bash scripts/stop-pam.sh
+sudo bash scripts/run-pam.sh
 ```
 
 ## Параметры подключения к каталогу
