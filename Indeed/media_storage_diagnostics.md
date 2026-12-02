@@ -47,7 +47,7 @@ findmnt -T /mnt/pamstorage      # источник, тип nfs и опции (rw
   core:
     [...]
     volumes:
-+     - /mnt/pamstorage:/mnt/storage:rw,z
++     - /mnt/pamstorage:/mnt/storage:rw
 ```
 
 Сервер доступа — `/etc/indeed/indeed-pam/docker-compose.access-server.yml`, сервис `gateway-service`:
@@ -56,7 +56,7 @@ findmnt -T /mnt/pamstorage      # источник, тип nfs и опции (rw
   gateway-service:
     [...]
     volumes:
-+     - /mnt/pamstorage:/mnt/storage:rw,z
++     - /mnt/pamstorage:/mnt/storage:rw
 ```
 
 ## 3. Настройка Storage
@@ -92,11 +92,12 @@ findmnt -T /mnt/pamstorage      # источник, тип nfs и опции (rw
 }
 ```
 
-После правки перезапустите компоненты:
+После правки перезапустите компоненты в запланированное окно:
 
 ```bash
-sudo bash /etc/indeed/indeed-pam/scripts/stop-pam.sh
-sudo bash /etc/indeed/indeed-pam/scripts/run-pam.sh
+cd /etc/indeed/indeed-pam
+sudo bash scripts/stop-pam.sh
+sudo bash scripts/run-pam.sh
 ```
 
 ## Типичные ошибки
@@ -134,7 +135,7 @@ rm: невозможно удалить '/mnt/storage/': Файловая сис
 При этом `df -h` показывает NFS смонтированной в `/mnt/pamstorage`, а `/mnt/storage` — просто пустой каталог (в выводе `mount | grep mnt/storage` пусто). Ошибка относится не к NFS, а к **локальной файловой системе**, на которой лежит `/mnt` (обычно `/`), — её ядро переключило в режим `ro`.
 
 ```bash
-findmnt -nr / /mnt                                 # ищем опцию ro
+findmnt -T /mnt -o TARGET,SOURCE,FSTYPE,OPTIONS   # ищем опцию ro
 mount | grep -E ' on / ' | grep ' ro,'
 sudo dmesg | grep -iE 'error|remount|ext4|xfs' | tail -n 30
 ```
@@ -142,7 +143,7 @@ sudo dmesg | grep -iE 'error|remount|ext4|xfs' | tail -n 30
 Что делать:
 
 1. Выяснить причину по `dmesg` (ошибки диска, `errors=remount-ro` в `/etc/fstab`).
-2. Если корневая ФС в `ro` из-за ошибок — перезагрузить в rescue-режим и выполнить `fsck` соответствующего раздела.
+2. Определить тип файловой системы и порядок восстановления. Для XFS и ext4 применяются разные средства; восстановление корневой ФС выполняют вне её активного использования по процедуре ОС.
 3. Только после восстановления `rw` пересоздавать каталог или ссылку. Команда `mount -o remount,rw /mnt/storage` не поможет: `/mnt/storage` не является точкой монтирования («mount point not mounted or bad option»).
 
 > Не лечите ситуацию рекурсивным `chmod 777`: он не решает проблему `ro` и открывает записи сессий всем пользователям.
@@ -151,16 +152,16 @@ sudo dmesg | grep -iE 'error|remount|ext4|xfs' | tail -n 30
 
 ```bash
 findmnt -T /mnt/pamstorage -o TARGET,SOURCE,FSTYPE,OPTIONS
-sudo -u <пользователь_контейнера> touch /mnt/pamstorage/.write_test && rm /mnt/pamstorage/.write_test
+sudo -u "<пользователь_контейнера>" sh -c 'f=$(mktemp /mnt/pamstorage/pam-check.XXXXXX) && rm -- "$f"'
 ```
 
-Проверьте права пользователя, от имени которого шара монтируется (`uid=`, `gid=`, `file_mode=`, `dir_mode=` в опциях `cifs`), и права на самой шаре. Для SELinux в compose используется метка `:z` (см. выше).
+Проверьте права пользователя, от имени которого шара монтируется (`uid=`, `gid=`, `file_mode=`, `dir_mode=` в опциях `cifs`), и права на самой шаре. Если используется SELinux, проверьте контекст и поддержку меток для конкретной файловой системы. Опция `:z` меняет метки содержимого и требует проверки последствий на общем хранилище.
 
 ## Проверка
 
 ```bash
 docker exec pam-core ls -ld /mnt/storage
-docker exec pam-core sh -c 'touch /mnt/storage/.t && rm /mnt/storage/.t && echo OK'
+docker exec pam-core sh -c 'f=$(mktemp /mnt/storage/pam-check.XXXXXX) && rm -- "$f" && echo OK'
 ```
 
 После перезагрузки сервера убедитесь, что `mount | grep pamstorage` снова показывает шару до запуска контейнеров, затем запишите и воспроизведите тестовую сессию.
