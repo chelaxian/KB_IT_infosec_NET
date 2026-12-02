@@ -33,7 +33,7 @@ nfs-server:/export/share  /mnt/pamstorage  nfs  defaults  0 0
 ```
 
 ```bash
-sudo mount -a
+sudo mount /mnt/pamstorage
 mount | grep pamstorage
 df -h /mnt/pamstorage
 findmnt -T /mnt/pamstorage      # источник, тип nfs и опции (rw)
@@ -110,6 +110,8 @@ ls -ld /mnt/storage
 Если это пустой каталог, удалите его и создайте ссылку заново:
 
 ```bash
+findmnt -T /mnt/storage
+# Только если /mnt/storage — пустой каталог, а не точка монтирования:
 sudo rmdir /mnt/storage
 sudo ln -s /mnt/pamstorage /mnt/storage
 ```

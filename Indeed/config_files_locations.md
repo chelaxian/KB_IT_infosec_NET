@@ -99,10 +99,12 @@ Default authentication may be used with an IP address under the following condit
 the transport is HTTPS or the destination is in the TrustedHosts list, and explicit credentials are provided.
 ```
 
-Ресурс добавлен по IP-адресу, а Windows не принимает Kerberos/NTLM-аутентификацию к IP без HTTPS. Укажите в ресурсе FQDN либо добавьте адрес в `TrustedHosts` на сервере управления:
+При подключении по IP WinRM может требовать HTTPS или `TrustedHosts` и явные учётные данные. Предпочтительно использовать FQDN с корректными DNS и Kerberos. Посмотрите текущее значение на Windows-хосте, который инициирует WinRM:
 
 ```powershell
 Get-Item WSMan:\localhost\Client\TrustedHosts
-Set-Item WSMan:\localhost\Client\TrustedHosts -Value '<fqdn_или_ip>' -Concatenate
+# Изменение TrustedHosts выполняйте только после оценки доверия к целевому хосту.
 ```
 
+
+`TrustedHosts` не удостоверяет подлинность целевого сервера. Для работы по HTTPS настройте сертификат и проверку имени; изменения списка применяйте на клиенте WinRM, который фактически выполняет сервисные операции.
