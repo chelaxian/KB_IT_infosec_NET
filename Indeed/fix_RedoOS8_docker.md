@@ -1,264 +1,85 @@
-# РЕД ОС 8: диагностика конфликта пакетов Docker
+# РЕД ОС 8: конфликт пакетов Docker и запуск мастера PAM
 
-```
-/etc/yum.repos.d/
- ├── docker-ce.repo
- ├── RedOS-Base.repo
- └── RedOS-Updates.repo
-```
+Конфликт версий Docker, `containerd` или `runc` может прервать установку контейнерного стека. Эта инструкция помогает определить источник конфликта и проверить среду до запуска мастера Indeed PAM.
 
-В описанном случае конфликт разрешали исключением пакетов из репозиториев `Base` и `Updates`. Не переносите эти исключения автоматически: проверьте источник конфликтующих пакетов и поддерживаемую комбинацию для своей версии PAM и ОС.
+## Симптомы и направление проверки
 
----
+| Симптом | Что проверить |
+| --- | --- |
+| DNF сообщает о несовместимых зависимостях | версии и репозитории пакетов Docker, `containerd` и `runc` |
+| `docker compose` не найден | наличие CLI-плагина и его версию |
+| Мастер сообщает `Operation not permitted`, владелец `nobody` | UID/GID каталогов, монтирования, параметры Docker и SELinux |
+| Docker не запускается | конфигурацию демона и журнал службы |
 
-## Конфликт контейнерных пакетов
-
-Это описание отдельного случая, а не универсальная инструкция. Совместимость пакетов и поддержка ОС зависят от версии PAM. Удаление контейнерного стека влияет на все сервисы хоста; сначала проверьте зависимости и резервные копии.
-
----
-
-## 0. Переход в root
+## 1. Соберите сведения о пакетах
 
 ```bash
-sudo -i
+cat /etc/os-release
+rpm -qa | grep -Ei 'docker|containerd|runc|moby' | sort
+sudo dnf repolist --enabled
+sudo dnf list --showduplicates docker-ce docker-ce-cli containerd.io runc
+docker version
+docker compose version
 ```
 
----
+Сохраните полный текст ошибки DNF: он показывает конкретные пакеты и ограничения версий. Сверьте поддерживаемую ОС, Docker и Compose с документацией **своей версии PAM** и поставщика ОС. Не предполагается, что определённая версия Docker CE подходит каждому выпуску.
 
-## 1. Полное удаление старого контейнерного стека
-
-Сначала изучите установленные пакеты и зависимости. Удаление следующего набора затрагивает контейнерный стек всего сервера; применяйте его только после проверки зависимостей:
+## 2. Проверьте репозитории и зависимости
 
 ```bash
-dnf remove -y docker \
-  docker-ce \
-  docker-ce-cli \
-  docker-ce-rootless-extras \
-  docker-buildx-plugin \
-  docker-compose-plugin \
-  containerd \
-  containerd.io \
-  moby-engine \
-  moby-cli \
-  runc \
-  crun \
-  docker-ce-cli-doc
+sudo dnf repoinfo
+sudo dnf repoquery --installed --requires docker-ce
+sudo dnf check
 ```
 
-Не удаляйте `/var/lib/docker`, `/var/lib/containerd` и `/etc/docker` при обычном устранении конфликта пакетов: там находятся данные, образы и конфигурация. Полная очистка возможна только как отдельная процедура после проверки содержимого и восстановления из резервной копии.
-
-Проверяем, что ничего не осталось:
-
-```bash
-rpm -qa | grep -iE "docker|containerd|runc|moby"
-```
-
-Если пусто — отлично.
-
-Очистка кэша dnf:
-
-```bash
-dnf clean all
-```
-
----
-
-## 2. Отключение Docker / runc / containerd в репозиториях RedOS
-
-### Почему важно?
-
-Иначе RedOS будет пытаться тащить:
-
-* `docker-ce-cli-28.x.x.red80`
-* `runc-1.1.14-red80`
-* свои `containerd`
-* *и ломать транзакцию Docker CE*
-
-### 2.1. Для `RedOS-Base.repo`
-
-Открываем:
-
-```bash
-nano /etc/yum.repos.d/RedOS-Base.repo
-```
-
-Добавляем в конец блока `[base]`:
+В одном случае пакеты из репозиториев ОС конфликтовали с пакетами другого источника. Пример исключения в нужной секции `.repo`:
 
 ```ini
 exclude=docker* containerd* runc*
 ```
 
-После правки `RedOS-Base.repo` должно выглядеть так:
+Это исключение влияет на обновления пакетов. Применяйте его только после определения конфликтующего репозитория и проверки поддерживаемого источника пакетов. Не переносите пример на все серверы автоматически. Перед изменением файла сохраните копию и проверьте список доступных обновлений.
 
-```ini
-[base]
-name=RedOS - Base
-baseurl=https://repo1.red-soft.ru/redos/8.0/$basearch/os,https://mirror.yandex.ru/redos/8.0/$basearch/os,http://repo.red-soft.ru/redos/8.0/$basearch/os
-gpgcheck=1
-gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-RED-SOFT
-enabled=1
-exclude=docker* containerd* runc*
-```
+Замена или удаление пакетов Docker и `containerd` влияет на все контейнерные сервисы хоста. До транзакции изучите список изменений DNF и сохраните конфигурацию и данные. Каталоги `/var/lib/docker`, `/var/lib/containerd` и `/etc/docker` не являются временными файлами.
 
-### 2.2. Для `RedOS-Updates.repo`
-
-Открываем:
+## 3. Проверьте демон и права
 
 ```bash
-nano /etc/yum.repos.d/RedOS-Updates.repo
+sudo systemctl status docker --no-pager
+sudo journalctl -u docker -b --no-pager | tail -100
+sudo docker info
+sudo cat /etc/docker/daemon.json
+sudo ls -ldn <каталог_дистрибутива> <каталог_состояния>
+findmnt -T <каталог_состояния>
 ```
 
-В блок `[updates]` добавляем:
-
-```ini
-exclude=docker* containerd* runc*
-```
-
-После правки:
-
-```ini
-[updates]
-name=RedOS - Updates
-baseurl=https://repo1.red-soft.ru/redos/8.0/$basearch/updates,https://mirror.yandex.ru/redos/8.0/$basearch/updates,http://repo.red-soft.ru/redos/8.0/$basearch/updates
-gpgcheck=1
-gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-RED-SOFT
-enabled=1
-exclude=docker* containerd* runc*
-```
-
-### 2.3. Проверка, что исключения применены
+Если файла `daemon.json` нет, проверьте параметры службы через `systemctl cat docker`. Особое внимание уделите `userns-remap`, rootless-режиму, владельцам каталогов и ограничениям SELinux. UID `65534` сам по себе не доказывает конкретную причину. Изменение `userns-remap` влияет на доступ к существующим объектам Docker: согласуйте его для своей схемы и сохраняйте остальные настройки демона. Не удаляйте `daemon.json` целиком.
 
 ```bash
-grep exclude /etc/yum.repos.d/RedOS-*.repo
+getenforce
+sudo journalctl -k -b --no-pager | grep -i 'avc:.*denied' | tail -30
 ```
 
-Ожидаем вывод:
-
-```
-exclude=docker* containerd* runc*
-```
-
----
-
-## 3. Добавление официального Docker CE репозитория
-
-Если его ещё нет — добавляем:
+## 4. Проверка после исправления
 
 ```bash
-dnf config-manager --add-repo https://download.docker.com/linux/rhel/docker-ce.repo
+sudo systemctl is-active docker
+docker version
+docker compose version
+sudo docker ps -a
 ```
 
-Проверяем:
+После проверки запустите мастер из каталога дистрибутива своей версии и используйте адрес из вывода сценария:
 
 ```bash
-ls /etc/yum.repos.d/docker-ce.repo
-```
-
----
-
-## 4. Установка Docker CE
-
-Теперь, когда RedOS не мешает — ставим Docker CE с containerd.io:
-
-```bash
-dnf install -y docker-ce docker-ce-cli docker-compose-plugin containerd.io --nobest
-```
-
-Ожидаем установку:
-
-* containerd.io-2.2.1-1.el8
-* docker-ce-29.1.5-1.el8
-* docker-ce-cli-29.1.5-1.el8
-* docker-buildx-plugin
-* docker-compose-plugin
-
-Проверяем:
-
-```bash
-rpm -qa | grep -E "docker|containerd" | sort
-```
-
----
-
-## 5. Запуск Docker
-
-```bash
-systemctl enable --now docker
-systemctl status docker
-```
-
-Ожидаем:
-
-```
-Active: active (running)
-```
-
-Быстрая проверка:
-
-```bash
-docker run --rm hello-world
-```
-
----
-
-## 6. Проверяем что userns-remap выключен
-
-Это критично для Indeed PAM Wizard — ранее из-за него Ansible видел UID=65534 (nobody).
-
-```bash
-docker info | grep -i userns
-docker info | grep -i rootless
-```
-
-Обе команды должны вывести либо пусто, либо:
-
-```
-userns: false
-rootless: false
-```
-
-Если вдруг есть `/etc/docker/daemon.json` — удаляем:
-
-```bash
-rm -f /etc/docker/daemon.json
-systemctl restart docker
-```
-
-И повторяем проверку.
-
----
-
-## 7. Запуск мастера PAM
-
-Переходим в директорию PAM:
-
-```bash
-cd /opt/IndeedPAM_3.3_RU/indeed-pam
-```
-
-Запуск:
-
-```bash
+cd <каталог_дистрибутива>/indeed-pam
 sudo bash run-wizard.sh -vvv
 ```
 
-Дальше зайти в браузер:
+При ошибке подключения к целевому серверу смотрите [журналы мастера](wizard_ssh_trace_logs.md). Для подготовки Astra Linux есть [отдельная статья](install_on_astra.md).
 
-```
-https://<hostname>:9443
-```
+## Источники
 
-Wizard отработает корректно, ошибки вида:
-
-```
-Operation not permitted
-owner: nobody (65534)
-```
-
-больше не будет.
-
----
-
-## Проверка результата
-
-Теперь у тебя есть **идеальная, проверенная на боевом окружении инструкция**, как полностью очистить старый Docker в RedOS и установить рабочий Docker CE для Indeed PAM.
+- [Требования к серверным компонентам Indeed PAM 3.5](https://docs.indeed-id.ru/privileged-access-manager/3.5/system-requirements/server-components/)
+- [Docker: user namespace remapping](https://docs.docker.com/engine/security/userns-remap/)
+- [Docker: конфигурация демона](https://docs.docker.com/engine/daemon/)

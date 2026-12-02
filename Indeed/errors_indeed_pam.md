@@ -16,19 +16,18 @@
 
 Ошибка на этапе `90#Start PAM and healthcheck` означает, что запуск или проверка работоспособности завершились ошибкой. Само название этапа не подтверждает успешную установку всех компонентов: проверьте журнал развёртывания и состояние сервисов.
 
-Диагностика:
+### Диагностика
 
-1. Выполняем попытку перехода в консоль администратора (`https://fqdn_management_server/mc`).
+На сервере управления определите контейнер, который завершился или не прошёл healthcheck:
 
-2. Если консоль не открывается или появляется форма аутентификации в PAM выполняем следующую команду на сервере управления:
-
+```bash
+cd /etc/indeed/indeed-pam
+sudo docker ps -a --format 'table {{.Names}}\t{{.Status}}'
+sudo docker inspect <имя_контейнера> --format '{{json .State.Health}}'
+sudo docker logs --tail 100 <имя_контейнера>
 ```
 
-sudo docker ps -a
-
-```
-
-Команда выведет состояние всех контейнеров на хосте. Проверяем у каких контейнеров установлен статус `Exited` (`pam-ca-certificates` - сервисный контейнер, должен быть в статусе `Exited`) - проверяем логи данных компонентов в директории.
+Сопоставьте время ошибки с журналом развёртывания мастера. Для кратковременных служебных контейнеров `Exited` может быть нормальным состоянием: проверьте код завершения и назначение контейнера в вашей версии. Если не запускается БД, отдельно проверьте DNS, порт и `pg_hba.conf` — [диагностика PostgreSQL](postgresql_connection_refused_install.md).
 
 ---
 
@@ -61,7 +60,7 @@ curl ldaps://dc.1.local.test --cacert /etc/indeed/indeed-pam/ca-certificates/ca.
 
 Если проверка отдельных контроллеров проходит, а общего имени — нет, возможна ошибка соответствия имени сертификату, но также проверьте DNS, доступность каждого возвращаемого контроллера и цепочки сертификатов. Уточните причину по тексту ошибки проверки TLS.
 
-доменное имя не совпадало с именами в сертификате контроллера, а доверенная цепочка для второго контроллера также требовала настройки. После использования имени конкретного контроллера и добавления нужного доверия подключение заработало. Это обходной вариант без автоматического переключения между контроллерами. Для отказоустойчивой схемы отдельно проверьте DNS, доступность каждого контроллера, доверенную цепочку и соответствие сертификатов тому имени, которое фактически использует PAM; выпуск и замену сертификатов согласуйте с владельцем PKI. Не отключайте проверку TLS.
+Сверьте SAN сертификата с именем, используемым PAM, и проверьте цепочку каждого контроллера. Проверка по FQDN отдельного контроллера помогает диагностике, но не гарантирует работу импорта и сервисных операций. Подробнее: [диагностика LDAPS](ldaps_domain_controller_ca.md).
 
 LDAPSearch 
 Команда для проверки:
@@ -186,7 +185,7 @@ Can not read scheme config from server
 
 Решение:
 
-Проверить файл pg_hba.conf, внести необходимые правки и выполнить применение изменений.
+Проверьте фактический адрес клиента, пользователя, базу и используемый TLS. Правило `hostssl` не совпадает с подключением `no encryption`. Проверьте конфигурацию и журнал PostgreSQL, затем добавьте адресное правило для нужного пользователя и базы. Подробнее: [подключение PostgreSQL](postgresql_connection_refused_install.md) и [защита PostgreSQL](postgresql_security.md).
 
 ---
 
@@ -216,81 +215,18 @@ PAM сменил пароль управляемой учётной записи
 
 ## Исключение при вызове .ctor с 1 аргументами
 
-Диагностика:
+Ошибка `Invalid parameter` при развёртывании может возникать при обращении к модулю Remote Desktop. Проверьте, воспроизводится ли она независимо от мастера на сервере RDS:
 
-В логе Deploy ошибка следующего содержания:
-
+```powershell
+Import-Module RemoteDesktop
+Get-RDSessionCollection -ConnectionBroker <fqdn_broker> -ErrorAction Stop
+Get-WindowsFeature RDS-Connection-Broker,RDS-RD-Server
+Get-Service Tssdis,TermService
 ```
 
-stderr: |-
+Сверьте имя брокера, состояние ролей и журналы Windows с параметрами развёртывания. Команда выполняется с правами администратора. Если ошибка повторяется внутри системного модуля Microsoft, сохраните текст исключения и версии Windows и модуля для диагностики с поддержкой. Правка `SessionDesktopCollection.psm1` и изменение владельца системного файла не являются типовой процедурой исправления.
 
-    Write-BaseLog : 2025-06-23 10:03:36 |
-
-    *************************************************************************************
-
-    *  Failed: Deployment error occurred: Исключение при вызове ".ctor" с "1" аргументами: "Invalid parameter "
-
-    *************************************************************************************
-
-    At C:\Users\<USER>\AppData\Local\Temp\win-deploy\scripts\logger.psm1:41 char:5
-
-    +     Write-BaseLog -inputMessage $logMessage -isError $true
-
-    +     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-        + CategoryInfo          : NotSpecified: (улыбаюсь [Write-Error], WriteErrorException
-
-        + FullyQualifiedErrorId : Microsoft.PowerShell.Commands.WriteErrorException,Write-BaseLog
-
-```
-
-При выполнении команды в PowerShell от имени администратора:
-
-`Get-RDSessionCollection`
-
-ошибка воспроизводится.
-
-Решение:
-
-В файле `C:\Windows\System32\WindowsPowerShell\v1.0\Modules\RemoteDesktop\SessionDesktopCollection.psm1` заменить значение 520 строки с:
-
-```
-
-$scope = New-Object System.Management.ManagementScope("\\" + $ConnectionBroker + "\" + $wmiNamespace, $connectionOptions)
-
-```
-
-На:
-
-```
-
-$msuri = "\\" + $ConnectionBroker + "\" + $wmiNamespace
-
-$scope = New-Object System.Management.ManagementScope($msuri, $connectionOptions)
-
-```
-
-Запустить deploy повторно.
-
-Подготовка к редактированию:
-
-1. Щёлкните правой кнопкой мыши на файле SessionDesktopCollection.psm1.  
-
-2. Выберите Свойства → вкладка Безопасность.  
-
-3. В разделе Security выберите Advanced (Дополнительно).  
-
-4. Временно измените владельца файла на вашего пользователя.  
-
-5. Нажмите Change permissions (Изменить разрешения).  
-
-6. Выдайте права на изменение файла локальным администраторам.
-
-Действия после редактирования файла:
-
-1. Уберите выданные права на изменения файла.  
-
-2. Верните прежнего владельца файла (NT SERVICE\TrustedInstaller).
+[Microsoft: Get-RDSessionCollection](https://learn.microsoft.com/en-us/powershell/module/remotedesktop/get-rdsessioncollection)
 
 ---
 
@@ -348,8 +284,12 @@ $scope = New-Object System.Management.ManagementScope($msuri, $connectionOptions
 
 ```
 
-Варианты решения:
+Проверьте наличие ключа, представления реестра и права учётной записи, выполняющей развёртывание:
 
-1. Выполнить инсталляцию любого msi файла;
+```powershell
+Test-Path 'HKLM:\SOFTWARE\Classes\Installer\Products'
+Get-Item 'HKLM:\SOFTWARE\Classes\Installer' -ErrorAction Stop
+Get-Service msiserver
+```
 
-2. Создать данный путь (`HKLM:\SOFTWARE\Classes\Installer\Products`) в реестре самостоятельно.
+Сопоставьте состояние службы Windows Installer и журнал установки с требованиями версии PAM. Не устанавливайте произвольный MSI и не создавайте системные ветви реестра без установления причины; восстановление компонентов Windows выполняйте по процедуре Microsoft или совместно с поддержкой.
