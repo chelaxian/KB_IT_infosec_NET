@@ -32,6 +32,7 @@
 | Linux вне домена: УЗ `ipam`/`ipam_user`, sudo, порты | [Учётные записи и сетевые доступы Linux](linux_accounts_and_network_matrix.md) |
 | RDP из Remmina не подключается | [Remmina и параметр `session bpp`](rdp_remmina_session_bpp.md) |
 | Строю отказоустойчивую схему: HAProxy, Keepalived, etcd, Patroni | [Отказоустойчивость PAM](ha_haproxy_patroni_etcd.md) |
+| Защита PostgreSQL: TLS, роли и доступ | [Защита PostgreSQL для PAM](postgresql_security.md) |
 | Нет лидера Patroni или нарушена репликация | [Диагностика Patroni и etcd](patroni_cluster_fix.md) |
 | NFS/SMB смонтировано, но запись недоступна | [Диагностика медиахранилища](media_storage_diagnostics.md) |
 | Конфликт пакетов Docker на РЕД ОС 8 | [Заметки по Docker на РЕД ОС](fix_RedoOS8_docker.md) |

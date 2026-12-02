@@ -51,4 +51,4 @@ sudo bash /etc/indeed/indeed-pam/scripts/run-pam.sh
 
 ## Источники
 
-- [Indeed PAM 3.4: политики управления учётными записями](https://docs.indeed-id.ru/privileged-access-manager/3.4/administration/management-console/policies/)
+- [Indeed PAM 3.4: политики управления учётными записями](https://docs.indeed-id.ru/privileged-access-manager/3.4/intro/)
