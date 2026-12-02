@@ -1,30 +1,147 @@
 # PostgreSQL HA: диагностика Patroni и etcd
 
-## Область применения
+Пошаговая диагностика кластера PostgreSQL под управлением Patroni с etcd в роли DCS (хранилища состояния). Статья помогает определить, где именно сбой: в etcd, в Patroni, в PostgreSQL или в HAProxy. Схема развёртывания описана в статье [Отказоустойчивость PAM: HAProxy, Keepalived, etcd, Patroni](ha_haproxy_patroni_etcd.md).
 
-Заметка относится к PostgreSQL под управлением Patroni с etcd в роли DCS. Она помогает собрать сведения при недоступности лидера или реплик; конкретные причины и процедура восстановления зависят от версии Patroni, состояния всех узлов, DCS и резервных копий.
+> **Не удаляйте ключи DCS и каталоги данных как первый шаг.** Сообщения `no good candidates`, `cluster unlocked`, `failed to acquire leader lock` не доказывают, что данные в etcd устарели. Очистка DCS или `patronictl remove` может привести к потере конфигурации кластера и повторному bootstrap с риском двух независимых primary.
 
-**Не удаляйте ключи DCS и каталоги данных как первый шаг диагностики.** Прежняя версия статьи ошибочно представляла очистку DCS как обязательное решение для сообщений `no good candidates`, `cluster unlocked` и других состояний. Эти сообщения не доказывают, что ключи устарели. Удаление состояния кластера может привести к потере конфигурации и опасному повторному bootstrap. Не запускайте восстановление из нескольких независимых источников данных без определения актуальной копии и защиты от нескольких одновременно работающих primary.
+## Алгоритм диагностики
 
-## Диагностика без изменения состояния
+```mermaid
+flowchart TD
+    A[PAM не подключается к БД] --> B{HAProxy: backend master зелёный?}
+    B -- нет --> C{patronictl list: есть Leader?}
+    B -- да --> Z[Проблема в pg_hba / учётных данных / сети]
+    C -- нет --> D{etcd: есть кворум?}
+    C -- да --> E[REST API 8008 на лидере и чек HAProxy]
+    D -- нет --> F[Восстановите кворум etcd]
+    D -- да --> G[Журналы Patroni: lock, pg_rewind, ошибки старта PostgreSQL]
+```
 
-1. Зафиксируйте симптомы, время сбоя и последние изменения. Убедитесь в наличии проверенной резервной копии и способа её восстановления.
-2. На каждом узле проверьте состояние службы Patroni и журнал: `systemctl status patroni` и `journalctl -u patroni --since "1 hour ago"`. Уточните фактическое имя службы для конкретной системы.
-3. Проверьте представление кластера командой `patronictl -c <файл-конфигурации> list`. Сопоставьте роли и состояния с состоянием PostgreSQL на каждом сервере. Отсутствие отображаемого лидера не доказывает, что другой сервер перестал принимать запись.
-4. Проверьте доступность и кворум etcd с параметрами подключения вашей инсталляции: `etcdctl endpoint status --cluster --write-out=table` и `etcdctl endpoint health --cluster`. Сверьте ошибки связи, DNS, сертификатов, времени и авторизации в журналах. Команды могут требовать настройки TLS и учётных данных через защищённые механизмы вашей среды.
-5. Проверьте состояние PostgreSQL, наличие места, права на каталог данных, доступность сертификатов и возможность связи между узлами. Для реплики с доступным PostgreSQL можно проверить `pg_stat_wal_receiver`; отсутствие строки требует дальнейшей диагностики, а не доказывает единственную причину.
+## 1. Состояние кластера
 
-## Выбор способа восстановления
+```bash
+sudo patronictl -c /etc/patroni/patroni.yml list
+```
 
-- Сначала установите, какая копия данных актуальна и существует ли работающий primary. Сверьте состояние и журналы всех узлов, DCS и резервные копии; при неоднозначности привлеките администратора кластера и поддержку.
-- Если исправный лидер доступен, а конкретную реплику действительно требуется пересоздать, Patroni поддерживает `patronictl reinit` для выбранной реплики. Операция удаляет её существующий каталог данных и создаёт копию заново; проверьте роль, имя узла, источник и работоспособность резервной копии, следуйте документации установленной версии.
-- Удаление состояния кластера из DCS через `patronictl remove` — разрушительная операция, а не типовой шаг устранения ошибок. Рассматривайте её только в специально спланированной процедуре восстановления, когда понятно, как сохранить данные и исключить одновременную работу нескольких primary.
-- Не включайте `local ... trust` и не расширяйте сетевые разрешения ради восстановления без оценки последствий. Для соединений PostgreSQL с проверкой сервера настройте подходящий доверенный CA и проверку имени; `sslmode=require` сам по себе не означает проверку имени сервера.
+```text
++ Cluster: pg-ha-cluster -------+--------------+-----------+----+-----------+
+| Member | Host        | Role         | State     | TL | Lag in MB |
++--------+-------------+--------------+-----------+----+-----------+
+| pg01   | 192.0.2.21  | Leader       | running   |  4 |           |
+| pg02   | 192.0.2.22  | Sync Standby | streaming |  4 |         0 |
++--------+-------------+--------------+-----------+----+-----------+
+```
 
-После согласованных изменений проверьте единственного лидера, роли реплик, репликацию, TLS и работу зависящих компонентов PAM. Контролируйте состояние после переключения и перезапуска согласно плану испытаний.
+| Что видите | Что это значит |
+| --- | --- |
+| один Leader и Sync Standby / Replica `streaming` | кластер здоров |
+| нет Leader, узлы `running` как Replica | лидерный ключ не захвачен: проверьте кворум etcd и журнал Patroni |
+| `State: stopped` / `start failed` | PostgreSQL не стартует: смотрите журнал PostgreSQL, место на диске, права на каталог данных |
+| растущий `Lag in MB` | реплика не успевает: сеть, нагрузка, `max_wal_senders` |
+| `TL` различается | узлы на разных ветках времени: нужен `pg_rewind` или `reinit` реплики |
+
+Через REST API (порт 8008):
+
+```bash
+curl -s http://192.0.2.21:8008/patroni | jq '{role,state,timeline,server_version}'
+curl -s -o /dev/null -w "master=%{http_code}\n"  http://192.0.2.21:8008/master
+curl -s -o /dev/null -w "replica=%{http_code}\n" http://192.0.2.22:8008/replica
+curl -s http://192.0.2.21:8008/cluster | jq .
+```
+
+## 2. Службы и журналы
+
+```bash
+systemctl status patroni etcd --no-pager
+journalctl -u patroni --since "1 hour ago" --no-pager | tail -100
+journalctl -u etcd    --since "1 hour ago" --no-pager | tail -100
+ls -la /var/log/postgresql/ /var/lib/postgresql/14/main/pg_log/ 2>/dev/null
+```
+
+Типичные записи в журнале Patroni:
+
+| Сообщение | Причина | Действие |
+| --- | --- | --- |
+| `Lock owner: None; I am pg02` и дальше `failed to acquire initialize lock` | узел не получает запись в DCS | проверить `etcdctl member list` и доступ к 2379 |
+| `ETCD cluster is not accessible`, `Connection refused` | etcd не запущен или адрес/порт не тот | запустить etcd, сверить `etcd.hosts` |
+| `no good candidates have been found` | ни один узел не удовлетворяет условиям promotion (лаг, синхронность) | сравнить `patronictl list` и `maximum_lag_on_failover`, не очищать DCS |
+| `pg_rewind: could not find common ancestor` | расхождение веток | `patronictl reinit <cluster> <member>` |
+| `data directory has invalid permissions` | права на `/var/lib/postgresql/14/main` | `chown -R postgres:postgres`, `chmod 700` |
+| `FATAL: no pg_hba.conf entry` | не разрешено подключение с адреса | поправить `pg_hba` в `patroni.yml` и перечитать |
+
+## 3. etcd: кворум и здоровье
+
+```bash
+# API v2
+etcdctl member list
+etcdctl cluster-health
+
+# API v3
+export ETCDCTL_API=3
+EP=http://192.0.2.21:2379,http://192.0.2.22:2379,http://192.0.2.23:2379,http://192.0.2.24:2379
+etcdctl --endpoints=$EP endpoint status --write-out=table
+etcdctl --endpoints=$EP endpoint health
+```
+
+Для четырёхчленного кластера кворум — три живых члена, то есть сбой двух узлов останавливает запись в DCS. Переходите на три или пять членов. Сверьте также время на узлах (`chronyc tracking` или `timedatectl`): расхождение вызывает потерю лидера и частые выборы.
+
+Просмотр того, что Patroni хранит в etcd (только чтение):
+
+```bash
+ETCDCTL_API=3 etcdctl --endpoints=$EP get --prefix /service/pg-ha-cluster/ --keys-only
+```
+
+## 4. PostgreSQL и репликация
+
+```bash
+# на лидере
+sudo -u postgres psql -c "select client_addr,state,sync_state,write_lag from pg_stat_replication;"
+sudo -u postgres psql -c "select pg_is_in_recovery();"     # f = лидер
+
+# на реплике
+sudo -u postgres psql -c "select status,received_lsn,latest_end_lsn from pg_stat_wal_receiver;"
+sudo -u postgres psql -c "select now()-pg_last_xact_replay_timestamp() as replay_lag;"
+
+df -h /var/lib/postgresql
+```
+
+Слоты репликации на лидере (неиспользуемый слот копит WAL и заполняет диск):
+
+```sql
+select slot_name,active,pg_size_pretty(pg_wal_lsn_diff(pg_current_wal_lsn(),restart_lsn)) as retained
+from pg_replication_slots;
+```
+
+## 5. Выбор способа восстановления
+
+| Ситуация | Действие |
+| --- | --- |
+| Плановая смена лидера | `patronictl switchover` |
+| Лидер недоступен, реплика исправна | `patronictl failover` либо автоматический failover по `ttl` |
+| Реплика отстала или повреждена, лидер исправен | `patronictl reinit <cluster> <member>` |
+| Бывший лидер вернулся с расхождением | `pg_rewind` выполнится автоматически (`use_pg_rewind: true`), иначе `reinit` |
+| Потерян кворум etcd | восстановить членов etcd; `patronictl remove` не использовать |
+| Данные потеряны на всех узлах | восстановление из резервной копии по плану, а не повторный bootstrap |
+
+```bash
+sudo patronictl -c /etc/patroni/patroni.yml switchover
+sudo patronictl -c /etc/patroni/patroni.yml reinit pg-ha-cluster pg02
+```
+
+`reinit` удаляет каталог данных указанной реплики и создаёт копию заново: проверьте имя узла и исправность лидера. Команда `patronictl remove` удаляет состояние кластера из DCS и допустима только в запланированной процедуре восстановления.
+
+## 6. Проверка после работ
+
+- ровно один Leader, остальные узлы — Replica/Sync Standby в состоянии `streaming`;
+- `curl http://<лидер>:8008/master` возвращает 200, HAProxy показывает backend `master` зелёным;
+- PAM подключается к БД через VIP, в консоли управления нет ошибок БД;
+- журналы Patroni и etcd не содержат повторяющихся ошибок в течение 15–30 минут.
 
 ## Источники
 
-- [Patroni: patronictl, операции reinit и remove](https://patroni.readthedocs.io/en/latest/patronictl.html).
-- [Patroni: восстановление реплик и bootstrap](https://patroni.readthedocs.io/en/latest/replica_bootstrap.html).
-- [PostgreSQL: защита от подмены сервера](https://www.postgresql.org/docs/current/preventing-server-spoofing.html).
+- [Patroni: patronictl](https://patroni.readthedocs.io/en/latest/patronictl.html)
+- [Patroni: REST API](https://patroni.readthedocs.io/en/latest/rest_api.html)
+- [Patroni: восстановление реплик](https://patroni.readthedocs.io/en/latest/replica_bootstrap.html)
+- [etcd: диагностика кластера](https://etcd.io/docs/latest/op-guide/failures/)
+- [PostgreSQL: pg_rewind](https://www.postgresql.org/docs/current/app-pgrewind.html)
+

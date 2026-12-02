@@ -6,7 +6,7 @@
 
 - [Установка и подготовка Linux](install_on_linux_ru.md) — заметки и примеры развёртывания ([English version](install_on_linux.md)); части зависят от конкретной версии и окружения.
 - [Astra Linux: пакеты и Docker Compose](install_on_astra.md) — заметки по подготовке стенда.
-- [Установка на Windows: диагностика запуска сценариев](install_windows.md).
+- [Установка на Windows: подготовка серверов и запуск сценариев](install_windows.md).
 - [Мастер конфигурации](wizard.md) и [обновление 2.10 → 3.0](Обновление_2.10-3.0.pdf) — материалы привязаны к соответствующим версиям.
 
 ## Поиск и устранение проблем
@@ -31,7 +31,8 @@
 | PAM перестал пускать пользователей, сменился пароль служебной УЗ | [Ротация пароля служебной УЗ](service_account_rotation_lockout.md) |
 | Linux вне домена: УЗ `ipam`/`ipam_user`, sudo, порты | [Учётные записи и сетевые доступы Linux](linux_accounts_and_network_matrix.md) |
 | RDP из Remmina не подключается | [Remmina и параметр `session bpp`](rdp_remmina_session_bpp.md) |
-| Нет лидера Patroni или нарушена репликация | [Диагностика PostgreSQL HA и etcd](patroni_cluster_fix.md) |
+| Строю отказоустойчивую схему: HAProxy, Keepalived, etcd, Patroni | [Отказоустойчивость PAM](ha_haproxy_patroni_etcd.md) |
+| Нет лидера Patroni или нарушена репликация | [Диагностика Patroni и etcd](patroni_cluster_fix.md) |
 | NFS/SMB смонтировано, но запись недоступна | [Диагностика медиахранилища](media_storage_diagnostics.md) |
 | Конфликт пакетов Docker на РЕД ОС 8 | [Заметки по Docker на РЕД ОС](fix_RedoOS8_docker.md) |
 | Нужен тестовый сертификат для RDS | [Тестовый CA и сертификат RDS](wild_rds_cert_gen.md) |
