@@ -22,7 +22,7 @@ flowchart LR
     C --> M[(Медиахранилище SMB / NFS)]
 ```
 
-Для промышленной схемы с отказоустойчивостью требуется около 8 ВМ с нуля (4–6, если балансировщик и СУБД уже есть в отказоустойчивом виде) плюс SMB-шара под медиа. Для публикации приложений через RemoteApp добавляются 2 ВМ Windows RDS. В пример схемы с балансировкой не входят компоненты web-terminal, web-proxy, pgsql-proxy и mssql-proxy: их добавляют при необходимости.
+В отказоустойчивой схеме Linux для PAM 3.4 документация описывает четыре сервера PAM без учёта балансировщиков. Число дополнительных узлов БД, балансировщиков и RDS определяется требованиями схемы. В пример схемы с балансировкой не входят компоненты web-terminal, web-proxy, pgsql-proxy и mssql-proxy: их добавляют при необходимости.
 
 Для HTTPS-ресурсов нужен сервер доступа с соответствующим прокси, а для импорта пользователей и управляемых доменных УЗ — внешний каталог.
 
@@ -36,13 +36,13 @@ flowchart LR
 | `IPAMADServiceOps` | сервисные операции в домене (в том числе ротация паролей) |
 | `IPAMStorageOps` | доступ к медиахранилищу |
 
-**Сертификаты:** корневой `root_CA.crt` и wildcard-сертификат `wildcard.pfx` с паролем. Подробности — в статьях [Проверка цепочки CA](certificates_installation_ca_check.md) и [Мастер не принимает сертификаты](certificates_wizard_autogen_replace.md).
+**Сертификаты:** подготовьте цепочку CA и сертификаты серверов с необходимыми именами DNS согласно выбранной схеме; wildcard — один из возможных вариантов. Подробности — в статьях [Проверка цепочки CA](certificates_installation_ca_check.md) и [Мастер не принимает сертификаты](certificates_wizard_autogen_replace.md).
 
 **Сеть и ПО:**
 
 - с каждой ВМ доступ в интернет к репозиториям ОС, Docker и PostgreSQL на время установки;
-- Docker 18.09+ из репозитория дистрибутива, Docker Compose 1.29.2+, iptables 1.4+, Python 3.5+, openssh-server;
-- СУБД: Microsoft SQL Server 2016–2022 (с Full-Text Search), PostgreSQL 12–18, Postgres Pro Standard 12–17, Postgres Pro Enterprise 12–17, Jatoba 4–6.
+- версии Docker, Compose, Python и других компонентов сверяйте с требованиями версии PAM и ОС;
+- тип и версию СУБД выбирайте по таблице совместимости выбранного выпуска.
 
 Для ОС Astra Linux смотрите [Astra Linux: пакеты и Docker Compose](install_on_astra.md).
 
@@ -62,3 +62,8 @@ flowchart LR
 
 Для оценки нагрузки уточните у заказчика число одновременных пользователей и сессий на пользователя: 10 пользователей по 10 SSH-сессий в пике — это до 100 одновременных сессий, а типовая нагрузка может быть около 10–25.
 
+
+## Источники
+
+- [Indeed PAM 3.4: отказоустойчивая схема Linux](https://docs.indeed-id.ru/privileged-access-manager/3.4/installation/fault-tolerant-linux/)
+- [Indeed PAM 3.5: требования к серверным компонентам](https://docs.indeed-id.ru/privileged-access-manager/3.5/system-requirements/server-components/)
