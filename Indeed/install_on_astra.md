@@ -17,15 +17,16 @@ flowchart LR
 
 Симптом: установка `docker-compose-v2` прерывается конфликтом файлов со старым пакетом `docker-compose`.
 
+Сначала проверьте состояние и предложенную транзакцию:
+
 ```bash
-sudo apt --fix-broken install -y
-sudo dpkg --remove --force-remove-reinstreq docker-compose docker-compose-v2
-sudo apt autoremove -y
-sudo apt install -y docker-compose-v2
-docker compose version
+dpkg --audit
+dpkg -l | grep -i compose
+apt-cache policy docker-compose docker-compose-v2
+sudo apt-get -s --fix-broken install
 ```
 
-> `--force-remove-reinstreq` принудительно убирает пакеты в неконсистентном состоянии. Выполняйте после диагностики конфликта (`dpkg -l | grep compose`) и оценки зависимостей.
+Сверьте имена пакетов с репозиториями своей редакции Astra Linux. После оценки зависимостей устраните конкретный конфликт через пакетный менеджер и проверьте `docker compose version`. Принудительное удаление и `autoremove` затрагивают зависимости и не являются обязательным шагом.
 
 ## 1. Базовые пакеты и сетевая диагностика
 
@@ -71,7 +72,7 @@ sudo apt install -y \
   socat ncdu testssl.sh
 ```
 
-Назначение: `postgresql-client` — проверка БД (`psql`), `ldap-utils` — проверка LDAP/LDAPS (`ldapsearch`), `smbclient` — проверка медиахранилища SMB, `testssl.sh` — проверка TLS-настроек. Если на хосте нужна СУБД PostgreSQL, версию выбирайте по требованиям PAM (12–18).
+Назначение: `postgresql-client` — проверка БД (`psql`), `ldap-utils` — проверка LDAP/LDAPS (`ldapsearch`), `smbclient` — проверка медиахранилища SMB, `testssl.sh` — проверка TLS-настроек. Если на хосте нужна СУБД PostgreSQL, версию выбирайте по требованиям установленного выпуска PAM.
 
 ## 4. Python и Ansible
 
