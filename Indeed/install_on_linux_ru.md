@@ -523,9 +523,10 @@ DNS.2 = domain.com
 
 ### Команды остановки, запуска и установки прав после изменения конфигураций
 ```bash
-bash /etc/indeed/indeed-pam/scripts/stop-pam.sh
-bash /etc/indeed/indeed-pam/scripts/set-permissions.sh
-bash /etc/indeed/indeed-pam/scripts/run-pam.sh
+cd /etc/indeed/indeed-pam
+sudo bash scripts/stop-pam.sh
+sudo bash scripts/set-permissions.sh
+sudo bash scripts/run-pam.sh
 ```
 
 ---
@@ -610,68 +611,7 @@ sudo ./run-wizard.sh -vvv
 
 <details><summary>Если нужны RemoteApp и Web</summary>
 
-```bash
- sudo bash /etc/indeed/indeed-pam/tools/protector.sh unprotect
-```
-Скопируйте строку `"GatewaySecret": "<СЕКРЕТ_GATEWAY>",` в файл \
-`C:\Program Files\Indeed\Indeed PAM\Gateway\ProxyApp\appsettings.json` на сервере Windows RDS \
-и заполните разделы Core и Auth (IDP).
-<details><summary>appsettings.json</summary>
-  
-```json
-{
-  "Core": {
-    "Url": "https://pam.example.com/core",
-    "RequestTimeout": "00:01:00"
-  },
-  "Auth": {
-    "IdpUrl": "https://pam.example.com/idp",
-    "IdpRequiresHttps": true,
-    "GatewaySecret": "<СЕКРЕТ_GATEWAY>"
-  },
-```
-```json
-  "GatewayService": {
-    "Url": "https://rds.example.com:5443/"
-```
-</details>
-
-Скопируйте строку `"GatewaySecret": "<СЕКРЕТ_GATEWAY>",` в файл \
-`C:\Program Files\Indeed\Indeed PAM\Gateway\Pam.Gateway.Service\appsettings.json` \
-на сервере Windows RDS и заполните разделы Core и Auth (IDP).
-
-<details><summary>appsettings.json</summary>
-  
-```json
-  "Storage": {
-    "Type": "SMB",
-    "Settings": {
-      "Root": "\\\\IP.IP.IP.IP\\IPAMStorage",
-      "Domain": "FULL.DOMAIN.NAME",
-      "Login": "USER",
-      "Password": "PASSWORD"
-```
-Добавьте эти строки в конец файла и проверьте корректность JSON:
-```json
-}    
-}
-  },
-  "Kestrel": {
-    "Endpoints": {
-      "HttpsInlineCertStore": {
-        "Url": "https://0.0.0.0:5443",
-        "Certificate": {
-          "Subject": "rds.example.com",
-          "Store": "My",
-          "Location": "LocalMachine",
-          "AllowInvalid": "False"
-        }
-      }
-    }
-  }
-}
-```
-</details>
+Параметры `Core`, `Auth`, `GatewayService` и `Storage` задаются в файлах Windows-компонентов с учётом версии PAM. Пример структуры и расположение файлов приведены в статье [Файлы конфигурации](config_files_locations.md). Сохраняйте имеющиеся разделы при редактировании.
 
 Пример файла конфигурации ниже содержит комментарии и зависит от версии. Перед сохранением удалите комментарии и проверьте JSON; используйте действующие значения своей установки.
 <details><summary>appsettings.json</summary>
@@ -768,7 +708,7 @@ sudo ./run-wizard.sh -vvv
 ```
 </details>
 
-Добавьте настройки в `appsettings.json` на стороне Linux:
+Проверьте настройки в `appsettings.json` на стороне Linux; приведённый ниже блок — фрагмент, который нужно сопоставить с существующим файлом:
 ```bash
  nano /etc/indeed/indeed-pam/core/appsettings.json
  nano /etc/indeed/indeed-pam/gateway-service/appsettings.json
@@ -777,18 +717,23 @@ sudo ./run-wizard.sh -vvv
 <details><summary>appsettings.json</summary>
 
 ```json
+{
   "Storage": {
     "Type": "SMB",
     "Settings": {
-      "Root": "\\\\IP.IP.IP.IP\\IPAMStorage",
-      "Domain": "FULL.DOMAIN.NAME",
-      "Login": "USER",
-      "Password": "PASSWORD"
+      "Root": "\\\\files.example.com\\IPAMStorage",
+      "Domain": "EXAMPLE",
+      "Login": "<служебная_учётная_запись>",
+      "Password": "<пароль>"
+    }
+  }
+}
 ```
 ```bash
-bash /etc/indeed/indeed-pam/scripts/stop-pam.sh
-bash /etc/indeed/indeed-pam/scripts/set-permissions.sh
-bash /etc/indeed/indeed-pam/scripts/run-pam.sh
+cd /etc/indeed/indeed-pam
+sudo bash scripts/stop-pam.sh
+sudo bash scripts/set-permissions.sh
+sudo bash scripts/run-pam.sh
 ```
 </details>
 

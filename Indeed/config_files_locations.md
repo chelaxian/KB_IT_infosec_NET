@@ -57,6 +57,7 @@ C:\Program Files\Indeed\Indeed PAM\Gateway\ProxyApp
 ## Хранилище записей (SMB)
 
 ```json
+{
 "Local": { "MediaDataRootDirectory": "C:\\ProgramData\\Indeed\\Indeed PAM\\MediaTemp" },
 "Storage": {
   "Type": "SMB",
@@ -67,6 +68,7 @@ C:\Program Files\Indeed\Indeed PAM\Gateway\ProxyApp
     "Password": "<ПАРОЛЬ>"
   }
 }
+}
 ```
 
 См. также [Диагностика медиахранилища](media_storage_diagnostics.md).
@@ -76,6 +78,7 @@ C:\Program Files\Indeed\Indeed PAM\Gateway\ProxyApp
 В блоке `NLog` меняется минимальный уровень журнала; для отладки видеозаписи у Gateway Service отдельное правило `Pam.Ffmpeg.Ffmpeg` пишет в `ffmpeg.log`:
 
 ```json
+{
 "NLog": {
   "variables": { "defaultMinLevel": "Trace" },
   "rules": {
@@ -86,6 +89,7 @@ C:\Program Files\Indeed\Indeed PAM\Gateway\ProxyApp
       "final": true
     }
   }
+}
 }
 ```
 

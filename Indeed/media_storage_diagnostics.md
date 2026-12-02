@@ -64,11 +64,13 @@ findmnt -T /mnt/pamstorage      # источник, тип nfs и опции (rw
 Файлы: `/etc/indeed/indeed-pam/core/appsettings.json` и `/etc/indeed/indeed-pam/gateway-service/appsettings.json`.
 
 ```json
+{
 "Storage": {
   "Type": "FileSystem",
   "Settings": {
     "Root": "/mnt/storage"
   }
+}
 }
 ```
 
@@ -77,6 +79,7 @@ findmnt -T /mnt/pamstorage      # источник, тип nfs и опции (rw
 Если хранилище — SMB-шара (например, Gateway на Windows), используется тип `SMB`:
 
 ```json
+{
 "Storage": {
   "Type": "SMB",
   "Settings": {
@@ -85,6 +88,7 @@ findmnt -T /mnt/pamstorage      # источник, тип nfs и опции (rw
     "Login": "<УЗ_для_шары>",
     "Password": "<пароль>"
   }
+}
 }
 ```
 
