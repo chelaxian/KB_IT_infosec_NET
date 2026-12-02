@@ -319,7 +319,7 @@ state_files:
 
 <details><summary>config.json</summary>
 
-```json
+```jsonc
 {
   "DefaultServer": "TARGET_SERVER_FQDN", // к заполнению
   "DefaultDbServer": "pgsql",
@@ -368,83 +368,17 @@ sudo bash run-deploy.sh --bench-skip -vvv
 
 ---
 
-<details><summary>Spoiler (If you want to pass Benchmark without skipping) - not necessary</summary>
+<details><summary>Docker Bench for Security</summary>
 
-**Исторический пример, не готовая инструкция.** Команды ниже перезаписывают конфигурацию Docker и containerd, изменяют сеть и режим userns; они могут нарушить работу PAM и других контейнеров. Не запускайте их без проверки конфигурации и совместимости с конкретной версией PAM. Следуйте рекомендациям производителя для вашей версии.
-
-### Fix Docker Bench for Security
+Review the Docker Bench report under `logs/cis-benchmark/` and assess each finding against your PAM version and local security requirements. Changes to Docker configuration, networking, permissions and `userns-remap` can affect other containers; inspect the current configuration and recovery procedure first.
 
 ```bash
-IndeedPAM_3.4_RU/indeed-pam-linux/logs/cis-benchmark/local.docker.log
-```
-  
-```bash
-sudo -i
+sudo docker info
+sudo systemctl status docker --no-pager
+sudo systemctl cat docker
 ```
 
-```bash
-echo '{
-  "debug": true,
-  "log-level": "info",
-  "storage-driver": "overlay2",
-  "bip": "172.17.0.1/16",
-  "iptables": true,
-  "userns-remap": "default"
-}' > /etc/docker/daemon.json
-
-chown root:root /etc/docker/daemon.json
-chmod 644 /etc/docker/daemon.json
-```
-
-```bash
-echo '[plugins."io.containerd.grpc.v1.cri".containerd]
-  snapshotter = "overlayfs"
-  [plugins."io.containerd.grpc.v1.cri".containerd.runtimes.runc]
-    runtime_type = "io.containerd.runc.v2"
-' > /etc/containerd/config.toml
-
-chown root:root /etc/containerd/config.toml
-chmod 644 /etc/containerd/config.toml
-```
-
-```bash
-echo 'DOCKER_OPTS="--dns 8.8.8.8 --dns 8.8.4.4"' > /etc/default/docker
-
-chown root:root /etc/default/docker
-chmod 644 /etc/default/docker
-```
-
-```bash
-mkdir -p /etc/sysconfig
-echo '# /etc/sysconfig/docker
-DOCKER_STORAGE_OPTIONS="--storage-driver=overlay2"
-DOCKER_NETWORK_OPTIONS="--bip=172.17.0.1/16"
-' > /etc/sysconfig/docker
-
-chown root:root /etc/sysconfig/docker
-chmod 644 /etc/sysconfig/docker
-```
-
-```bash
-mkdir -p /etc/docker/certs.d
-openssl req -newkey rsa:4096 -nodes -keyout /etc/docker/certs.d/server-key.pem -x509 -days 365 -out /etc/docker/certs.d/server-cert.pem -subj "/CN=localhost"
-chown root:root /etc/docker/certs.d/server-key.pem /etc/docker/certs.d/server-cert.pem
-chmod 400 /etc/docker/certs.d/server-key.pem
-chmod 444 /etc/docker/certs.d/server-cert.pem
-```
-```bash
-sudo apt-get install containerd runc -y
-sudo autoremove
-sudo apt-get install docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin -y
-```
-```bash
-sudo systemctl restart docker
-exit
-```
-### Run Deploing script
-```bash
-sudo bash run-deploy.sh -vvv
-```
+See [Docker networking](docker_network_overlap.md) and [Docker daemon documentation](https://docs.docker.com/engine/daemon/).
 </details>
 
 <details><summary>Spoiler (If you have problems with permissions while Deploying) - not necessary</summary>
@@ -671,7 +605,7 @@ sudo ./run-wizard.sh -vvv
 ```bash
  sudo bash /etc/indeed/indeed-pam/tools/protector.sh unprotect
 ```
-Copy `"GatewaySecret": "XxXXXXXXXXxXXXXXXXXxXXXXXXXXXXXXXXxXxXXxXxx=",` string to \
+Copy `"GatewaySecret": "<GATEWAY_SECRET>",` string to \
 `C:\Program Files\Indeed\Indeed PAM\Gateway\ProxyApp\appsettings.json` on Windows RDS server \
 fill in Core and Auth(IDP) sections
 <details><summary>appsettings.json</summary>
@@ -685,7 +619,7 @@ fill in Core and Auth(IDP) sections
   "Auth": {
     "IdpUrl": "https://pam.example.com/idp",
     "IdpRequiresHttps": true,
-    "GatewaySecret": "XxXXXXXXXXxXXXXXXXXxXXXXXXXXXXXXXXxXxXXxXxx="
+    "GatewaySecret": "<GATEWAY_SECRET>"
   },
 ```
 ```json
@@ -694,7 +628,7 @@ fill in Core and Auth(IDP) sections
 ```
 </details>
 
-Copy `"GatewaySecret": "XxXXXXXXXXxXXXXXXXXxXXXXXXXXXXXXXXxXxXXxXxx=",` string to \
+Copy `"GatewaySecret": "<GATEWAY_SECRET>",` string to \
 `C:\Program Files\Indeed\Indeed PAM\Gateway\Pam.Gateway.Service\appsettings.json` \ 
 on Windows RDS server and fill in Core and Auth(IDP) sections
 
@@ -734,7 +668,7 @@ add this lines to the end of file and check json
 full config
 <details><summary>appsettings.json</summary>
 
-```json
+```jsonc
 {
   "Local": {
     "MediaDataRootDirectory": "C:\\ProgramData\\Indeed\\Indeed PAM\\MediaTemp"
@@ -814,7 +748,7 @@ full config
       "HttpsInlineCertStore": {
         "Url": "https://0.0.0.0:5443",
         "Certificate": {
-          "Subject": "win-rds.domain.ru", //change me
+          "Subject": "rds.example.com", //change me
           "Store": "My",
           "Location": "LocalMachine",
           "AllowInvalid": "False"
