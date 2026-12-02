@@ -39,7 +39,7 @@ flowchart TB
 | 5432 | запись в PostgreSQL через backend лидера Patroni | tcp |
 | 25432 | чтение с реплики | tcp |
 | 80 / 81 | pgAdmin на лидере / на реплике | http |
-| 8080 | статистика HAProxy | http |
+| 8080 | статистика HAProxy, только локально | http |
 
 ## Подготовка узлов
 
@@ -144,11 +144,11 @@ etcdctl cluster-health
 ETCDCTL_API=3 etcdctl --endpoints=http://192.0.2.21:2379,http://192.0.2.22:2379,http://192.0.2.23:2379,http://192.0.2.24:2379 endpoint health
 ```
 
-> Конфиг Patroni ниже использует секцию `etcd` (API v2). Для нового кластера предпочтителен etcd v3 и секция `etcd3`; v2 и v3 используют разные пространства ключей. Простая замена имени секции в существующем кластере не переносит состояние: требуется отдельная процедура миграции.
+> Конфиг Patroni ниже использует секцию `etcd` (API v2). Для неё нужен совместимый сервер etcd с включённым v2 API: начиная с etcd 3.6 включить v2 store нельзя. Для нового кластера используйте etcd v3 и секцию `etcd3`; v2 и v3 используют разные пространства ключей. Простая замена имени секции в существующем кластере не переносит состояние: требуется отдельная процедура миграции. См. [изменения etcd 3.6](https://etcd.io/blog/2025/announcing-etcd-3.6/).
 
 ## 2. PostgreSQL
 
-Установка только на **pg01** и **pg02**. Службой PostgreSQL будет управлять Patroni. Для нового кластера подготовьте отдельный пустой каталог данных; существующие данные сохраняйте.
+Установка только на **pg01** и **pg02**. Службой PostgreSQL будет управлять Patroni. Пример рассчитан на выделенные узлы нового кластера: пакет PostgreSQL может автоматически создать собственный кластер `14/main`. Проверьте его через `pg_lsclusters` и остановите только после того, как убедитесь, что он не используется. Patroni использует отдельный пустой каталог `/var/lib/postgresql/14/patroni`; существующие данные не удаляйте.
 
 ```bash
 sudo sh -c 'echo "deb http://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" > /etc/apt/sources.list.d/pgdg.list'
@@ -156,8 +156,12 @@ wget --quiet -O - https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo gpg 
 sudo apt-get update
 sudo apt-get -y install postgresql-14
 
-sudo systemctl stop postgresql
-sudo systemctl disable postgresql
+pg_lsclusters
+# Только для неиспользуемого кластера, автоматически созданного пакетом:
+sudo pg_ctlcluster 14 main stop
+sudo sed -i "s/^auto$/manual/" /etc/postgresql/14/main/start.conf
+
+sudo install -d -o postgres -g postgres -m 700 /var/lib/postgresql/14/patroni
 
 ```
 
@@ -166,8 +170,7 @@ sudo systemctl disable postgresql
 ```bash
 sudo apt install -y python3-pip
 sudo python3 -m pip install psycopg2-binary
-sudo pip3 install patroni
-sudo pip3 install "patroni[etcd]"  # для примера etcd v2; для etcd v3 используйте patroni[etcd3]
+sudo pip3 install "patroni[etcd]==3.3.8"  # исторический пример с etcd API v2
 
 sudo mkdir /etc/patroni
 sudo chown postgres:postgres /etc/patroni
@@ -286,9 +289,9 @@ bootstrap:
 postgresql:
   listen: 0.0.0.0:5432
   connect_address: 192.0.2.21:5432        # IP этого узла
-  data_dir: /var/lib/postgresql/14/main
+  data_dir: /var/lib/postgresql/14/patroni
   bin_dir: /usr/lib/postgresql/14/bin
-  config_dir: /var/lib/postgresql/14/main
+  config_dir: /var/lib/postgresql/14/patroni
   pgpass: /var/lib/postgresql/.pgpass
   pg_hba:
     - local all all peer
@@ -305,6 +308,8 @@ postgresql:
   parameters:
     unix_socket_directories: '/var/run/postgresql'
 ```
+
+Пример использует Patroni 3.3.8: `bootstrap.users` устарел с версии 3.2 и удалён в 4.0. Для Patroni 4.x создавайте дополнительные роли отдельным скриптом `bootstrap.post_bootstrap` или после инициализации кластера; проверьте совместимость версий компонентов и требования PAM. См. [примечания к выпускам Patroni](https://patroni.readthedocs.io/en/latest/releases.html).
 
 `bootstrap.dcs` применяется только при первичной инициализации; параметры работающего кластера меняйте через `patronictl edit-config`. См. [конфигурацию Patroni](https://patroni.readthedocs.io/en/latest/patroni_configuration.html).
 
@@ -390,7 +395,7 @@ defaults
 
 listen stats
     mode http
-    bind *:8080
+    bind 127.0.0.1:8080
     stats enable
     stats uri /haproxy
     stats auth <ПОЛЬЗОВАТЕЛЬ>:<ПАРОЛЬ>
