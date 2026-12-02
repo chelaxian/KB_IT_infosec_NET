@@ -519,9 +519,10 @@ DNS.2 = domain.com
 
 ### Commands to STOP / START / SET permissions after CHANGES in CONFIGS
 ```bash
-bash /etc/indeed/indeed-pam/scripts/stop-pam.sh
-bash /etc/indeed/indeed-pam/scripts/set-permissions.sh
-bash /etc/indeed/indeed-pam/scripts/run-pam.sh
+cd /etc/indeed/indeed-pam
+sudo bash scripts/stop-pam.sh
+sudo bash scripts/set-permissions.sh
+sudo bash scripts/run-pam.sh
 ```
 
 ---
@@ -602,68 +603,7 @@ sudo ./run-wizard.sh -vvv
 
 <details><summary>Spoiler (If you need RemoteApp/Web)</summary>
 
-```bash
- sudo bash /etc/indeed/indeed-pam/tools/protector.sh unprotect
-```
-Copy `"GatewaySecret": "<GATEWAY_SECRET>",` string to \
-`C:\Program Files\Indeed\Indeed PAM\Gateway\ProxyApp\appsettings.json` on Windows RDS server \
-fill in Core and Auth(IDP) sections
-<details><summary>appsettings.json</summary>
-  
-```json
-{
-  "Core": {
-    "Url": "https://pam.example.com/core",
-    "RequestTimeout": "00:01:00"
-  },
-  "Auth": {
-    "IdpUrl": "https://pam.example.com/idp",
-    "IdpRequiresHttps": true,
-    "GatewaySecret": "<GATEWAY_SECRET>"
-  },
-```
-```json
-  "GatewayService": {
-    "Url": "https://rds.example.com:5443/"
-```
-</details>
-
-Copy `"GatewaySecret": "<GATEWAY_SECRET>",` string to \
-`C:\Program Files\Indeed\Indeed PAM\Gateway\Pam.Gateway.Service\appsettings.json` \ 
-on Windows RDS server and fill in Core and Auth(IDP) sections
-
-<details><summary>appsettings.json</summary>
-  
-```json
-  "Storage": {
-    "Type": "SMB",
-    "Settings": {
-      "Root": "\\\\IP.IP.IP.IP\\IPAMStorage",
-      "Domain": "FULL.DOMAIN.NAME",
-      "Login": "USER",
-      "Password": "PASSWORD"
-```
-add this lines to the end of file and check json
-```json
-}    
-}
-  },
-  "Kestrel": {
-    "Endpoints": {
-      "HttpsInlineCertStore": {
-        "Url": "https://0.0.0.0:5443",
-        "Certificate": {
-          "Subject": "rds.example.com",
-          "Store": "My",
-          "Location": "LocalMachine",
-          "AllowInvalid": "False"
-        }
-      }
-    }
-  }
-}
-```
-</details>
+Configure `Core`, `Auth`, `GatewayService` and `Storage` in the Windows component files for your PAM version. See [configuration files](config_files_locations.md) for paths and examples; preserve existing sections.
 
 full config
 <details><summary>appsettings.json</summary>
@@ -769,18 +709,23 @@ Add settings to `application.json` on linux
 <details><summary>appsettings.json</summary>
 
 ```json
+{
   "Storage": {
     "Type": "SMB",
     "Settings": {
-      "Root": "\\\\IP.IP.IP.IP\\IPAMStorage",
-      "Domain": "FULL.DOMAIN.NAME",
-      "Login": "USER",
-      "Password": "PASSWORD"
+      "Root": "\\\\files.example.com\\IPAMStorage",
+      "Domain": "EXAMPLE",
+      "Login": "<служебная_учётная_запись>",
+      "Password": "<пароль>"
+    }
+  }
+}
 ```
 ```bash
-bash /etc/indeed/indeed-pam/scripts/stop-pam.sh
-bash /etc/indeed/indeed-pam/scripts/set-permissions.sh
-bash /etc/indeed/indeed-pam/scripts/run-pam.sh
+cd /etc/indeed/indeed-pam
+sudo bash scripts/stop-pam.sh
+sudo bash scripts/set-permissions.sh
+sudo bash scripts/run-pam.sh
 ```
 </details>
 
