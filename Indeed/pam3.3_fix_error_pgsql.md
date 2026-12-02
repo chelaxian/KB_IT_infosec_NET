@@ -20,7 +20,7 @@ Routine: parse_extension_control_file
 
 ### Диагностика
 
-Расширение нужно **в каждой** базе PAM: `Core`, `CoreJobs`, `Idp`, `IdpJobs`, `ILS`. Попытка создать его показывает, чего именно не хватает:
+Проверьте доступность расширения и базы, используемые вашей установкой. Следующий пример показывает имена баз в одной из схем; создание расширения меняет базу и выполняется только после проверки требований и прав:
 
 ```bash
 for db in Core CoreJobs Idp IdpJobs ILS; do
@@ -50,10 +50,11 @@ rpm -qa | grep -i postgresql
 
 ### Решение
 
-Поставьте contrib-пакет, соответствующий **работающей сборке** (с версионным именем `postgresql16-contrib`), а не универсальный `postgresql-contrib`:
+Подберите contrib-пакет именно для работающей сборки PostgreSQL и её репозитория. Например, имя пакета может быть `postgresql16-contrib`; источник и транзакцию проверьте до установки:
 
 ```bash
-sudo dnf install -y postgresql16-contrib --disablerepo='pgdg*'
+sudo dnf repoquery --show-duplicates postgresql16-contrib
+sudo dnf install postgresql16-contrib --assumeno
 ```
 
 ```text
@@ -65,7 +66,7 @@ sudo dnf install -y postgresql16-contrib --disablerepo='pgdg*'
 
 Не копируйте `uuid-ossp.control` и `.so` вручную между каталогами разных сборок: это приводит к несовпадению версий.
 
-Создайте расширение в каждой базе и перезапустите PAM:
+Если это требуется для используемой версии PAM, создайте расширение в соответствующих базах; имена в примере замените на фактические:
 
 ```bash
 for db in Core CoreJobs Idp IdpJobs ILS; do

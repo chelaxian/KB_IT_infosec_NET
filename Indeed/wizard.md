@@ -40,7 +40,7 @@ sudo docker logs pam-web-wizard-api --tail 100
 | Серверы | число и роли ВМ, ОС, ресурсы | [Состав пилота и подготовка](pilot_sizing_prerequisites.md) |
 | Доступ по SSH | учётная запись с `sudo`, порт 22, доверие по ключу или паролю | [Мастер не подключается по SSH](wizard_ssh_trace_logs.md) |
 | Сертификаты | корневой и промежуточный CA, серверные сертификаты с SAN | [Проверка цепочки CA](certificates_installation_ca_check.md) |
-| База данных | PostgreSQL 12–18 или MS SQL, расширение `uuid-ossp` | [PostgreSQL и расширения](pam3.3_fix_error_pgsql.md) |
+| База данных | поддерживаемая версия СУБД и необходимые расширения для выбранной версии PAM | [PostgreSQL и расширения](pam3.3_fix_error_pgsql.md) |
 | Сеть Docker | подсети не пересекаются с корпоративными | [Подсети Docker](docker_network_overlap.md) |
 | Каталог | учётные записи и LDAPS | [LDAPS и CA контроллера](ldaps_domain_controller_ca.md) |
 | Медиахранилище | NFS / SMB, права записи | [Диагностика медиахранилища](media_storage_diagnostics.md) |

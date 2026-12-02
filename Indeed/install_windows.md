@@ -42,7 +42,7 @@ tnc -ComputerName <db-host>  -Port 5432      # или 1433 для MS SQL
 certutil -verify -urlfetch C:\temp\<ca>.cer
 
 # тестовый сертификат для проверки (только для лаборатории)
-New-SelfSignedCertificate -DnsName <pam-acsrv1.example.lab> -CertStoreLocation cert:\LocalMachine\My
+New-SelfSignedCertificate -DnsName "pam-acsrv1.example.com" -CertStoreLocation cert:\LocalMachine\My
 ```
 
 Проверка подключения к MS SQL через UDL-файл: создайте `sqltest.udl` и откройте его двойным щелчком, либо проверьте строку подключения:

@@ -45,10 +45,10 @@ grep -n auto_gen vars.yaml
 Имена файлов хоста оставьте такими же, как в каталоге после установки.
 
 ```bash
-cat <subca.crt> <rootca.crt> > /etc/indeed/indeed-pam/ca-certificates/ca.crt
+cat subca.crt rootca.crt > ca-chain.crt
+openssl verify -CAfile ca-chain.crt pam.crt
 
-openssl verify -CAfile /etc/indeed/indeed-pam/ca-certificates/ca.crt \
-  /etc/indeed/indeed-pam/certs/<core-fqdn>/pam.crt
+sudo install -m 0644 ca-chain.crt /etc/indeed/indeed-pam/ca-certificates/ca.crt
 
 chown -R 23041:23041 /etc/indeed/indeed-pam/ca-certificates/
 chown -R 23041:23041 /etc/indeed/indeed-pam/certs/
@@ -70,9 +70,9 @@ bash scripts/run-pam.sh
 sudo docker exec -it pam-core curl https://<core-fqdn>/idp/health
 ```
 
-Ожидаемый ответ — `"Status":"Healthy"` и записи `idp-main-db`, `idp-jobs-db` со статусом `Healthy`.
+Ответ `"Status":"Healthy"` для IdP и его БД показывает состояние этой проверки. Дополнительно проверьте вход в консоли и работу остальных компонентов с новыми сертификатами.
 
 ## Если после замены открывается пустая страница
 
-Корневой УЦ с ECC-ключом и малой длиной ключа вендор считает нестандартным: может потребоваться настройка доверия в OpenSSL (см. [Диагностика PamSU и OpenSSL](pamsu_openssl_trust.md)) либо выпуск сертификатов с RSA-ключом согласно [требованиям к сертификатам](https://docs.indeed-id.ru/privileged-access-manager/3.4/preparation-for-installation/certificates/).
+Проверьте журналы компонентов и цепочки сертификатов, затем сверьте алгоритм и параметры сертификатов с [требованиями Indeed](https://docs.indeed-id.ru/privileged-access-manager/3.4/preparation-for-installation/certificates/). Исправность `/idp/health` сама по себе не подтверждает работоспособность веб-интерфейса.
 

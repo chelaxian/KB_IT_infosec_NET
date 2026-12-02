@@ -25,7 +25,7 @@ tail -n 50 /etc/indeed/indeed-pam/logs/idp/errors.log
 docker ps -a
 ```
 
-`Connection refused` (а не timeout) означает: пакет дошёл до сервера СУБД, но порт 5432 никто не принимает. Проверка с сервера PAM:
+`Connection refused` (а не timeout) указывает, что TCP-соединение активно отклонено: проверьте адрес, слушающий порт и сетевые устройства, которые могут отправлять reject. Проверка с сервера PAM:
 
 ```bash
 nc -zv 192.0.2.30 5432
@@ -60,12 +60,11 @@ sudo -u postgres psql -c 'show hba_file;'
 
 ```text
 # TYPE   DATABASE  USER  ADDRESS            METHOD
-host     all       all   192.0.2.0/24       scram-sha-256
-# для режима «Безопасное соединение с СУБД» в мастере:
-hostssl  all       all   192.0.2.0/24       scram-sha-256
+# Для TLS, до любых более широких правил host:
+hostssl  <pam_db>  <pam_user>  192.0.2.31/32  scram-sha-256
 ```
 
-«Безопасное соединение» в мастере включает TLS-подключение; отдельная настройка на стороне СУБД для этого не обязательна, но если правила заданы как `hostssl`, то подключение без TLS отклоняется. Если TLS в СУБД не настроен, снимите флажок «Безопасное соединение» в мастере или настройте `ssl = on` и сертификаты PostgreSQL.
+Для `hostssl` на сервере PostgreSQL должны быть настроены TLS и сертификаты. Правила обрабатываются по порядку: более раннее правило `host` также совпадает с TLS-подключением и может сделать последующее `hostssl` недостижимым. Настройте проверку CA и имени сервера в соответствии с возможностями клиента.
 
 ```bash
 sudo systemctl restart postgresql      # listen_addresses требует перезапуска
@@ -78,7 +77,7 @@ sudo -u postgres psql -c 'select pg_reload_conf();'   # pg_hba достаточ�
 
 ## Требования к версии PostgreSQL
 
-PAM 3.2.1 работает с PostgreSQL **12–18**. На Astra Linux подходящие версии находятся в расширенном репозитории; СУБД не обязана быть на тех же серверах, что и PAM — её можно развернуть на отдельной ВМ.
+Поддерживаемые версии PostgreSQL зависят от выпуска PAM; сверяйте их с документацией используемой версии. На Astra Linux подходящие версии находятся в расширенном репозитории; СУБД не обязана быть на тех же серверах, что и PAM — её можно развернуть на отдельной ВМ.
 
 ## Проверка
 
@@ -91,6 +90,6 @@ docker ps          # core, idp, ls, mc, uc — Up (healthy)
 
 ## Источники
 
-- [Indeed PAM 3.2: установка и требования к СУБД](https://docs.indeed-id.ru/privileged-access-manager/3.2/)
+- [Indeed PAM 3.2: установка и требования к СУБД](https://docs.indeed-id.ru/privileged-access-manager/3.2/intro/)
 - [PostgreSQL: listen_addresses](https://www.postgresql.org/docs/current/runtime-config-connection.html)
 - [PostgreSQL: pg_hba.conf](https://www.postgresql.org/docs/current/auth-pg-hba-conf.html)
