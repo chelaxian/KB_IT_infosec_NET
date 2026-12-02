@@ -45,4 +45,4 @@
 
 ## Источники
 
-- [Indeed PAM 3.2: подключение через RDP](https://docs.indeed-id.ru/privileged-access-manager/3.2/)
+- [Indeed PAM 3.2: подключение через RDP](https://docs.indeed-id.ru/privileged-access-manager/3.2/user-manual/connection-to-the-resource/rdp-ssh-sql-connection/)

@@ -109,3 +109,12 @@ printf 'Каталог результата: %s\n' "$WORKDIR"
 ls -la
 
 ```
+
+## Проверка готового сертификата
+
+```bash
+openssl verify -CAfile ca.crt -verify_hostname rds.example.test rds.crt
+openssl x509 -in rds.crt -noout -dates -ext subjectAltName,extendedKeyUsage
+```
+
+Проверяйте файл в каталоге, который выводит сценарий, и импортируйте PFX на сервер RDS с закрытым ключом.

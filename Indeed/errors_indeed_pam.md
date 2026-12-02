@@ -1,3 +1,5 @@
+# Ошибки Indeed PAM: диагностика установки и эксплуатации
+
 ## 📑 Оглавление
 
 - [Ошибки на этапе Start PAM and healthcheck](#ошибки-на-этапе-start-pam-and-healthcheck)

@@ -1,8 +1,8 @@
 # Отказоустойчивость Indeed PAM: HAProxy, Keepalived, etcd, Patroni и PostgreSQL
 
-Схема отказоустойчивости для компонентов PAM и базы данных: два узла HAProxy с общим виртуальным адресом (Keepalived), кластер PostgreSQL под управлением Patroni и распределённое хранилище состояния etcd. В статье собраны конфиги рабочей схемы с проверенной последовательностью установки и проверок при отказе.
+Схема отказоустойчивости для компонентов PAM и базы данных: два узла HAProxy с общим виртуальным адресом (Keepalived), кластер PostgreSQL под управлением Patroni и распределённое хранилище состояния etcd. Примеры показывают устройство схемы и требуют адаптации к версии PAM и окружению.
 
-> Адреса, имена хостов и пароли в примерах условные. Значения в угловых скобках `<…>` замените на свои.
+> Значения в угловых скобках `<…>` замените на свои.
 
 ## Архитектура
 
@@ -46,10 +46,10 @@ flowchart TB
 Тестировалась схема на Debian 11 (Bullseye) с PostgreSQL 14. На всех узлах:
 
 ```bash
-sudo apt update && sudo apt upgrade -y
+sudo apt update
 sudo apt install -y sudo nano iptables net-tools htop mc
 
-# имя хоста и статический IPv4 (IPv6 отключите)
+# имя хоста и статический IPv4 (настройте адресацию согласно сети)
 sudo hostnamectl set-hostname pg01.example.lab --static
 hostname -f
 ```
@@ -75,15 +75,15 @@ sudo visudo -f /etc/sudoers.d/ops
 # <admin_user>  ALL=(ALL) NOPASSWD:ALL
 ```
 
-Сетевой фильтр на время настройки можно сбросить, а правила добавить после проверки всей цепочки:
+Настройте сетевые правила для требуемых портов и VRRP в соответствии со схемой вашей сети.
 
-```bash
-sudo iptables -F && sudo iptables -P INPUT ACCEPT && sudo iptables -P OUTPUT ACCEPT && sudo iptables -P FORWARD ACCEPT
-```
+> Примеры etcd используют HTTP и подходят для изолированной лабораторной сети. Для рабочей среды настройте TLS и взаимную аутентификацию клиентов и узлов согласно [документации etcd](https://etcd.io/docs/v3.5/op-guide/security/).
+
+> Примеры требуют проверки в изолированном стенде с выбранными версиями компонентов; параметры путей, аутентификации и проверок состояния зависят от схемы PAM.
 
 ## 1. etcd
 
-Четыре узла (pg01, pg02, ha1, ha2) образуют кластер etcd. Для кворума нужно нечётное число членов; если можно, оставьте три (например, pg01, pg02, ha1) или пять. На чётном числе членов отказоустойчивость не выше, чем на предыдущем нечётном.
+Четыре узла (pg01, pg02, ha1, ha2) образуют кластер etcd. Для кворума нужно нечётное число членов; для новой установки выберите три (например, pg01, pg02, ha1) или пять. На чётном числе членов отказоустойчивость не выше, чем на предыдущем нечётном.
 
 ```bash
 sudo apt-get install -y etcd
@@ -116,14 +116,13 @@ ETCD_INITIAL_CLUSTER_STATE="new"
 | `ETCD_ADVERTISE_CLIENT_URLS` | IP этого узла, порт 2379 |
 | `ETCD_INITIAL_CLUSTER` | одинаково на всех узлах |
 
-Запуск (при пересоздании кластера очистите каталог данных etcd):
+Запуск подготовленного нового кластера:
 
 ```bash
-sudo systemctl stop etcd
-sudo rm -rf /var/lib/etcd/member/snap/* /var/lib/etcd/member/wal/*
-sudo systemctl start etcd
-sudo systemctl enable etcd
+sudo systemctl enable --now etcd
 ```
+
+Существующий каталог данных etcd сохраняйте: его удаление требует отдельной процедуры восстановления кластера.
 
 Проверка:
 
@@ -134,11 +133,11 @@ etcdctl cluster-health
 ETCDCTL_API=3 etcdctl --endpoints=http://192.0.2.21:2379,http://192.0.2.22:2379,http://192.0.2.23:2379,http://192.0.2.24:2379 endpoint health
 ```
 
-> Конфиг Patroni ниже использует секцию `etcd` (API v2). В новых версиях etcd (3.4 и выше) API v2 по умолчанию выключен; в этом случае используйте секцию `etcd3` с теми же `hosts` либо включите v2 (`--enable-v2`).
+> Конфиг Patroni ниже использует секцию `etcd` (API v2). Для нового кластера предпочтителен etcd v3 и секция `etcd3`; v2 и v3 используют разные пространства ключей. Простая замена имени секции в существующем кластере не переносит состояние: требуется отдельная процедура миграции.
 
 ## 2. PostgreSQL
 
-Установка только на **pg01** и **pg02**. Службой PostgreSQL будет управлять Patroni, поэтому штатный запуск отключается, а каталог данных очищается.
+Установка только на **pg01** и **pg02**. Службой PostgreSQL будет управлять Patroni. Для нового кластера подготовьте отдельный пустой каталог данных; существующие данные сохраняйте.
 
 ```bash
 sudo sh -c 'echo "deb http://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" > /etc/apt/sources.list.d/pgdg.list'
@@ -148,7 +147,7 @@ sudo apt-get -y install postgresql-14
 
 sudo systemctl stop postgresql
 sudo systemctl disable postgresql
-sudo rm -rf /var/lib/postgresql/14/main/*      # каталог создаст Patroni
+
 ```
 
 ## 3. Patroni
@@ -157,7 +156,7 @@ sudo rm -rf /var/lib/postgresql/14/main/*      # каталог создаст P
 sudo apt install -y python3-pip
 sudo python3 -m pip install psycopg2-binary
 sudo pip3 install patroni
-sudo pip3 install "patroni[etcd]"
+sudo pip3 install "patroni[etcd]"  # для примера etcd v2; для etcd v3 используйте patroni[etcd3]
 
 sudo mkdir /etc/patroni
 sudo chown postgres:postgres /etc/patroni
@@ -248,7 +247,7 @@ bootstrap:
         wal_log_hints: on
         max_wal_senders: 10
         max_replication_slots: 10
-        wal_keep_segments: 8
+        wal_keep_size: 128MB
         logging_collector: on
         log_destination: csvlog
         log_directory: pg_log
@@ -296,6 +295,8 @@ postgresql:
     unix_socket_directories: '/var/run/postgresql'
 ```
 
+`bootstrap.dcs` применяется только при первичной инициализации; параметры работающего кластера меняйте через `patronictl edit-config`. См. [конфигурацию Patroni](https://patroni.readthedocs.io/en/latest/patroni_configuration.html).
+
 На что обратить внимание:
 
 | Параметр | Почему важно |
@@ -303,10 +304,10 @@ postgresql:
 | `connect_address` | должен быть реальным адресом узла, а не `0.0.0.0`: по нему HAProxy и второй узел подключаются к этому серверу |
 | `authentication.superuser` | допускается один суперпользователь; повтор ключа в YAML перезаписывает предыдущее значение |
 | `pg_hba` | ограничивайте подсетью узлов PAM и кластера, а не `0.0.0.0/0` |
-| `synchronous_mode: true` | при отказе лидера на реплику переходит только узел с подтверждённой записью |
+| `synchronous_mode: true` | при `synchronous_mode_strict: false` запись может продолжиться без синхронной реплики; оцените риск потери данных |
 | `use_pg_rewind`, `wal_log_hints` | позволяют вернуть бывший лидер в кластер без полной копии |
 | `log_statement: all` | не включайте в эксплуатации: журнал быстро растёт и содержит данные запросов |
-| `wal_keep_segments` | в PostgreSQL 13+ заменён на `wal_keep_size`, Patroni переводит значение автоматически |
+| `wal_keep_segments` | в PostgreSQL 13+ используйте `wal_keep_size` |
 
 Если нужно архивировать WAL, добавьте в блок `postgresql.parameters` `archive_mode: on`, `archive_command: /usr/local/bin/copy_wal.sh %p %f` и `archive_timeout: 600` и убедитесь, что скрипт существует и исполняемый.
 
@@ -346,8 +347,8 @@ cat haproxy_decrypted.key haproxy.crt <цепочка_CA>.crt | sudo tee /etc/ha
 sudo chmod 600 /etc/haproxy/haproxy.pem
 
 # корпоративный CA: для проверки серверов за HAProxy
-openssl x509 -inform DER -in utm-DC-CA.cer -out utm-DC-CA.crt   # если CA в DER
-sudo cp utm-DC-CA.crt /usr/share/ca-certificates/
+openssl x509 -inform DER -in example-ca.cer -out example-ca.crt   # если CA в DER
+sudo cp example-ca.crt /usr/share/ca-certificates/
 sudo dpkg-reconfigure ca-certificates
 ```
 
@@ -466,32 +467,32 @@ backend backend_api
     balance source
     option prefer-last-server
     option httpchk GET /pam/core/health
-    server srv1 pam-mgmt1.example.lab:443 ssl verify required ca-file /usr/share/ca-certificates/utm-DC-CA.crt check inter 3000 fall 3
-    server srv2 pam-mgmt2.example.lab:443 ssl verify required ca-file /usr/share/ca-certificates/utm-DC-CA.crt check inter 3000 fall 3
+    server srv1 pam-mgmt1.example.lab:443 ssl verify required ca-file /usr/share/ca-certificates/example-ca.crt verifyhost pam-mgmt1.example.lab check inter 3000 fall 3
+    server srv2 pam-mgmt2.example.lab:443 ssl verify required ca-file /usr/share/ca-certificates/example-ca.crt verifyhost pam-mgmt2.example.lab check inter 3000 fall 3
 
 backend backend_idp
     mode http
     balance source
     option prefer-last-server
     option httpchk GET /pam/idp
-    server srv1 pam-mgmt1.example.lab:443 ssl verify required ca-file /usr/share/ca-certificates/utm-DC-CA.crt check inter 3000 fall 3
-    server srv2 pam-mgmt2.example.lab:443 ssl verify required ca-file /usr/share/ca-certificates/utm-DC-CA.crt check inter 3000 fall 3
+    server srv1 pam-mgmt1.example.lab:443 ssl verify required ca-file /usr/share/ca-certificates/example-ca.crt verifyhost pam-mgmt1.example.lab check inter 3000 fall 3
+    server srv2 pam-mgmt2.example.lab:443 ssl verify required ca-file /usr/share/ca-certificates/example-ca.crt verifyhost pam-mgmt2.example.lab check inter 3000 fall 3
 
 backend backend_mc
     mode http
     balance source
     option prefer-last-server
     option httpchk GET /pam/mc
-    server srv1 pam-mgmt1.example.lab:443 ssl verify required ca-file /usr/share/ca-certificates/utm-DC-CA.crt check inter 3000 fall 3
-    server srv2 pam-mgmt2.example.lab:443 ssl verify required ca-file /usr/share/ca-certificates/utm-DC-CA.crt check inter 3000 fall 3
+    server srv1 pam-mgmt1.example.lab:443 ssl verify required ca-file /usr/share/ca-certificates/example-ca.crt verifyhost pam-mgmt1.example.lab check inter 3000 fall 3
+    server srv2 pam-mgmt2.example.lab:443 ssl verify required ca-file /usr/share/ca-certificates/example-ca.crt verifyhost pam-mgmt2.example.lab check inter 3000 fall 3
 
 backend backend_uc
     mode http
     balance source
     option prefer-last-server
     option httpchk GET /pam/uc
-    server srv1 pam-mgmt1.example.lab:443 ssl verify required ca-file /usr/share/ca-certificates/utm-DC-CA.crt check inter 3000 fall 3
-    server srv2 pam-mgmt2.example.lab:443 ssl verify required ca-file /usr/share/ca-certificates/utm-DC-CA.crt check inter 3000 fall 3
+    server srv1 pam-mgmt1.example.lab:443 ssl verify required ca-file /usr/share/ca-certificates/example-ca.crt verifyhost pam-mgmt1.example.lab check inter 3000 fall 3
+    server srv2 pam-mgmt2.example.lab:443 ssl verify required ca-file /usr/share/ca-certificates/example-ca.crt verifyhost pam-mgmt2.example.lab check inter 3000 fall 3
 
 #---------------- Backends: PostgreSQL -----------------
 backend pga_master
@@ -531,7 +532,7 @@ backend slave
 
 > Пути `/pam/core`, `/pam/idp`, `/pam/mc`, `/pam/uc` соответствуют схеме со службами под `/pam`. В установках на Linux версии 3.2–3.4 используются пути `/core`, `/idp`, `/mc`, `/uc` (например, `https://<fqdn>/idp/health`): проверьте URL своей версии и поправьте `path_beg` и `httpchk`.
 
-> Для TCP-бэкендов (22 и 3389) параметры `ssl verify` не нужны: проверка выполняется на уровне TCP, для HTTP-бэкендов с `ssl` они обязательны вместе с корректным CA.
+> TCP-проверка подтверждает только доступность порта. Для HTTPS-бэкендов настройте проверку цепочки и имени сервера (`verifyhost`), а при необходимости SNI; сверьте синтаксис с версией HAProxy.
 
 Проверка конфига и запуск:
 
@@ -558,7 +559,7 @@ global_defs {
 vrrp_script haproxy {
   script "killall -0 haproxy"
   interval 2
-  weight 2
+  weight -20
 }
 vrrp_instance 50 {
   virtual_router_id 50
@@ -617,8 +618,8 @@ nc -vz haproxy.example.lab 5432
 | Тест | Как выполнить | Ожидаемый результат |
 | --- | --- | --- |
 | Лидер PostgreSQL | `sudo patronictl -c /etc/patroni/patroni.yml switchover` | роли меняются, `patronictl list` показывает одного Leader, PAM продолжает работать |
-| Аварийный отказ | `sudo systemctl stop patroni` на лидере | реплика становится лидером за ≈`ttl` (30 с) |
-| Возврат узла | `sudo systemctl start patroni` на бывшем лидере | узел возвращается репликой (`pg_rewind`) |
+| Аварийный отказ | `sudo systemctl stop patroni` на лидере | при наличии кворума и подходящей реплики происходит переключение; время зависит от состояния и настроек |
+| Возврат узла | `sudo systemctl start patroni` на бывшем лидере | проверьте журнал и состояние реплики; возврат зависит от возможности pg_rewind |
 | HAProxy | `sudo systemctl stop haproxy` на ha1 | VIP переходит на ha2, веб-интерфейс остаётся доступным |
 | Сервер управления | выключить mgmt1 | HAProxy исключает его по `httpchk`, запросы идут на mgmt2 |
 | etcd | остановить один член кластера | кластер сохраняет кворум, `patronictl list` работает |
@@ -652,13 +653,7 @@ patronictl -c /etc/patroni/patroni.yml edit-config       # параметры DC
 patronictl -c /etc/patroni/patroni.yml restart pg-ha-cluster pg02
 ```
 
-Очистка узла перед повторной инициализацией (удаляет данные этого узла, выполняйте только на реплике при исправном лидере):
-
-```bash
-sudo systemctl stop patroni
-sudo rm -rf /var/lib/postgresql/14/main/*
-sudo systemctl start patroni
-```
+Для пересоздания выбранной реплики используйте процедуру `reinit` после проверки роли узла и резервных копий.
 
 Команда `patronictl remove` удаляет состояние всего кластера из DCS: используйте только в запланированной процедуре восстановления. Диагностика и восстановление — в статье [Диагностика Patroni и etcd](patroni_cluster_fix.md).
 
@@ -672,7 +667,7 @@ sudo apt update && sudo apt install -y pgadmin4-web
 sudo /usr/pgadmin4/bin/setup-web.sh
 ```
 
-Интерфейс доступен по `http://<адрес>/pgadmin4`. Через порты HAProxy 80 и 81 открывается pgAdmin на лидере и на реплике соответственно.
+Интерфейс доступен по `http://<адрес>/pgadmin4`. Порты 80 и 81 направляются на веб-серверы узлов PostgreSQL только при наличии на них настроенного pgAdmin. Для одной отдельной установки pgAdmin эти backends потребуется настроить отдельно.
 
 ## Типичные проблемы
 
