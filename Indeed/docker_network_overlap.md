@@ -21,7 +21,7 @@ fec3f7bc80a4   .../indeed-pam-mc:3.4.0-master...       Up 6 seconds (healthy)   
 
 ## Причина
 
-Docker создаёт для каждого компонента PAM отдельную bridge-сеть (`pam-core-network`, `pam-idp-network`, `pam-ls-network` и т. д.) и берёт подсети из своего пула по умолчанию (`172.16.0.0/12`). Если контроллеры домена или другие зависимости PAM находятся в такой же подсети, трафик к ним уходит не в корпоративную сеть, а в соседний контейнерный bridge. Тогда `pam-core` и `pam-idp` не могут обратиться к каталогу, а интерфейс «висит» на ожидании ответа.
+В описанной схеме Compose создаёт несколько bridge-сетей (`pam-core-network`, `pam-idp-network`, `pam-ls-network` и т. д.) и выделяет подсети из настроенных пулов Docker. Состав пулов зависит от версии и настроек демона. Если контроллеры домена или другие зависимости PAM находятся в такой же подсети, трафик к ним уходит не в корпоративную сеть, а в соседний контейнерный bridge. Тогда `pam-core` и `pam-idp` не могут обратиться к каталогу, а интерфейс «висит» на ожидании ответа.
 
 ```mermaid
 flowchart LR
@@ -85,7 +85,7 @@ docker network inspect pam-ls-network -f '{{range .IPAM.Config}}{{.Subnet}}{{end
 
 ## Решение
 
-Выберите свободные диапазоны, которых нет в адресном плане (VPN, филиалы, другие Docker-хосты), и задайте подсети сетей сервера управления явно. Файл — `/etc/indeed/indeed-pam/docker-compose.management-server.yml`; значения в `<...>` замените своими:
+Выберите свободные диапазоны, которых нет в адресном плане (VPN, филиалы, другие Docker-хосты), и задайте подсети сетей сервера управления явно. Файл — `/etc/indeed/indeed-pam/docker-compose.management-server.yml`; адреса замените свободными диапазонами своей сети:
 
 ```diff
 networks:
@@ -94,23 +94,23 @@ networks:
     driver: bridge
 +    ipam:
 +      config:
-+        - subnet: <10.250.18.0/24>
++        - subnet: 10.250.18.0/24
   pam-idp-network:
     name: pam-idp-network
     driver: bridge
 +    ipam:
 +      config:
-+        - subnet: <10.250.21.0/24>
++        - subnet: 10.250.21.0/24
 ```
 
 Аналогично задайте подсети для остальных сетей (`pam-core-network`, `pam-mc-network`, `pam-uc-network`), если они тоже пересекаются с адресным планом.
 
-Альтернатива для всего хоста — ограничить пул Docker в `/etc/docker/daemon.json` (затрагивает все новые сети):
+Альтернатива для всего хоста — ограничить пул Docker в `/etc/docker/daemon.json` (влияет на автоматический выбор подсетей для новых сетей; существующие сети не переназначаются):
 
 ```json
 {
   "default-address-pools": [
-    { "base": "<10.250.0.0/16>", "size": 24 }
+    { "base": "10.250.0.0/16", "size": 24 }
   ]
 }
 ```
@@ -118,27 +118,30 @@ networks:
 Применение (сети пересоздаются, сервис недоступен на время работ):
 
 ```bash
-sudo bash /etc/indeed/indeed-pam/scripts/stop-pam.sh
-# при правке daemon.json: sudo systemctl restart docker
+cd /etc/indeed/indeed-pam
+sudo bash scripts/stop-pam.sh
+# При правке daemon.json перезапуск Docker затрагивает все контейнеры хоста.
 docker network ls | grep pam          # старые сети должны быть удалены
-docker network rm pam-ls-network       # при необходимости, если остались
-sudo bash /etc/indeed/indeed-pam/scripts/run-pam.sh
+docker network inspect pam-ls-network  # проверьте используемые сети до их пересоздания
+sudo bash scripts/run-pam.sh
 ```
 
 ## Проверка
 
+Подставьте фактический адрес контроллера вместо `192.0.2.21`. ICMP может быть заблокирован, поэтому дополнительно проверяйте нужный TCP-порт и TLS.
+
 ```bash
 docker network inspect pam-ls-network -f '{{range .IPAM.Config}}{{.Subnet}}{{end}}'   # новая подсеть
 PID=$(docker inspect -f '{{.State.Pid}}' pam-core)
-nsenter -t $PID -n ip route get <IP_контроллера_домена>   # маршрут через шлюз, не через docker-bridge
-nsenter -t $PID -n ping -c1 -W1 <IP_контроллера_домена>   # OK
+nsenter -t $PID -n ip route get 192.0.2.21   # маршрут через шлюз, не через docker-bridge
+nsenter -t $PID -n ping -c1 -W1 192.0.2.21   # OK
 ```
 
 После этого страница входа открывается, а в `/etc/indeed/indeed-pam/logs/idp/errors.log` нет ошибок подключения к каталогу.
 
 ## Профилактика
 
-- Перед установкой сверьте адресный план с `172.16.0.0/12` и `192.168.0.0/16`: Docker выбирает свободные подсети оттуда по порядку.
+- Перед установкой сверьте адресный план с `172.16.0.0/12` и `192.168.0.0/16`: сверьте реальные пулы установленного демона с документацией Docker.
 - Фиксируйте подсети в compose-файлах, чтобы они не менялись после перезагрузки или добавления новых контейнеров.
 - Сравнивайте не только `ping` с хоста, но и маршрут из сетевого пространства контейнера (`nsenter ... ip route get`).
 

@@ -34,7 +34,7 @@ sudo patronictl -c /etc/patroni/patroni.yml list
 
 | Что видите | Что это значит |
 | --- | --- |
-| один Leader и Sync Standby / Replica `streaming` | кластер здоров |
+| один Leader и Sync Standby / Replica `streaming` | видна репликация; дополнительно проверьте DCS, задержку и доступность приложений |
 | нет Leader, узлы `running` как Replica | лидерный ключ не захвачен: проверьте кворум etcd и журнал Patroni |
 | `State: stopped` / `start failed` | PostgreSQL не стартует: смотрите журнал PostgreSQL, место на диске, права на каталог данных |
 | растущий `Lag in MB` | реплика не успевает: сеть, нагрузка, `max_wal_senders` |
@@ -67,7 +67,7 @@ ls -la /var/log/postgresql/ /var/lib/postgresql/14/main/pg_log/ 2>/dev/null
 | `no good candidates have been found` | ни один узел не удовлетворяет условиям promotion (лаг, синхронность) | сравнить `patronictl list` и `maximum_lag_on_failover`, не очищать DCS |
 | `pg_rewind: could not find common ancestor` | расхождение веток | `patronictl reinit <cluster> <member>` |
 | `data directory has invalid permissions` | права на `/var/lib/postgresql/14/main` | `chown -R postgres:postgres`, `chmod 700` |
-| `FATAL: no pg_hba.conf entry` | не разрешено подключение с адреса | поправить `pg_hba` в `patroni.yml` и перечитать |
+| `FATAL: no pg_hba.conf entry` | не разрешено подключение с адреса | определить источник `pg_hba` в Patroni, проверить подходящее правило и применить изменение по документации |
 
 ## 3. etcd: кворум и здоровье
 
@@ -83,7 +83,7 @@ etcdctl --endpoints=$EP endpoint status --write-out=table
 etcdctl --endpoints=$EP endpoint health
 ```
 
-Для четырёхчленного кластера кворум — три живых члена, то есть сбой двух узлов останавливает запись в DCS. Изменяйте состав кластера только по процедуре управления участниками etcd. Сверьте также время на узлах (`chronyc tracking` или `timedatectl`): расхождение вызывает потерю лидера и частые выборы.
+Для четырёхчленного кластера кворум — три живых члена, то есть сбой двух узлов останавливает запись в DCS. Изменяйте состав кластера только по процедуре управления участниками etcd. Сверьте также время на узлах (`chronyc tracking` или `timedatectl`): ошибки времени затрудняют диагностику и могут нарушать работу зависимых компонентов.
 
 Просмотр того, что Patroni хранит в etcd (только чтение):
 
