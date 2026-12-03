@@ -23,6 +23,25 @@ PAM управляет паролями учётных записей, кото�
 
 Право на сброс пароля влияет на доступ к управляемым пользователям; ограничьте его необходимой OU. См. [учебный материал PAM 3.4](https://edu.indeed-id.ru/mod/lesson/view.php?id=442).
 
+### Если делегирование на OU не действует
+
+Члены защищённых административных групп AD могут не наследовать разрешения OU. Для таких объектов механизм SDProp периодически применяет разрешения шаблона AdminSDHolder. Поэтому успешное делегирование на OU ещё не означает, что сервисная учётная запись может сбросить пароль каждого пользователя внутри неё.
+
+На контроллере домена или рабочей станции с модулем Active Directory проверьте конкретный объект и его ACL:
+
+```powershell
+Import-Module ActiveDirectory
+$user = Get-ADUser -Identity 'pam-managed-user' -Properties adminCount, DistinguishedName
+$user | Select-Object SamAccountName, DistinguishedName, adminCount
+$acl = Get-Acl -Path "AD:\$($user.DistinguishedName)"
+$acl | Select-Object AreAccessRulesProtected
+$acl.Access | Select-Object IdentityReference, ActiveDirectoryRights, AccessControlType, IsInherited
+```
+
+`adminCount=1` — признак для дополнительной проверки, а не доказательство текущего членства в защищённой группе: атрибут может сохраниться после удаления из неё. Сопоставьте членство, наследование и действующие разрешения с политиками домена. Проверку сброса пароля выполняйте на специально выделенной тестовой учётной записи в согласованное окно.
+
+В учебном видео предлагается добавить сервисную учётную запись в группу администраторов домена для ротации защищённых учётных записей. Это существенно расширяет её полномочия; для рабочей среды проектируйте управление защищёнными объектами совместно с администраторами AD и ИБ. Не изменяйте AdminSDHolder или наследование защищённых объектов без оценки влияния на весь домен.
+
 ## Диагностика
 
 Сначала сопоставьте время ошибки входа с событиями изменения пароля и назначениями политик. Ошибка учётных данных может возникать и при блокировке, истечении срока действия или неверном имени пользователя.
@@ -75,3 +94,4 @@ sudo bash /etc/indeed/indeed-pam/scripts/run-pam.sh
 ## Источники
 
 - [Indeed PAM 3.4: политики управления учётными записями](https://docs.indeed-id.ru/privileged-access-manager/3.4/administration/policy-setup/)
+- [Microsoft: защищённые учётные записи, AdminSDHolder и SDProp](https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/plan/security-best-practices/reducing-the-active-directory-attack-surface)
