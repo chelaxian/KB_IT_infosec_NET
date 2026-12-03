@@ -83,7 +83,7 @@ TCP-проверка показывает доступность порта, н�
 
 - [Indeed PAM 3.4: PostgreSQL и MSSQL Proxy](https://docs.indeed-id.ru/privileged-access-manager/3.4/administration/usage-of-sql-proxy/).
 - [Indeed PAM 3.4: подключение пользователя](https://docs.indeed-id.ru/privileged-access-manager/3.4/user-manual/connection-to-the-resource/rdp-web-ssh-sql-connection/).
-- [Учебная лекция: проверка подключений](https://edu.indeed-id.ru/mod/lesson/view.php?id=452).
+- [Indeed PAM: проверка подключений](https://edu.indeed-id.ru/mod/lesson/view.php?id=452).
 - [Защита PostgreSQL](postgresql_security.md) · [Диагностика MSSQL через sqlcmd](sql_proxy_sqlcmd_diagnostics.md).
 
 [← К содержанию базы знаний](README.md)
