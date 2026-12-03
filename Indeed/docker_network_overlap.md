@@ -128,13 +128,13 @@ sudo bash scripts/run-pam.sh
 
 ## Проверка
 
-Подставьте фактический адрес контроллера вместо `192.0.2.21`. ICMP может быть заблокирован, поэтому дополнительно проверяйте нужный TCP-порт и TLS.
+Для проверки используйте тот же адрес контроллера, что и при диагностике: в примере это `172.18.7.21`. ICMP может быть заблокирован, поэтому дополнительно проверяйте нужный TCP-порт и TLS.
 
 ```bash
 docker network inspect pam-ls-network -f '{{range .IPAM.Config}}{{.Subnet}}{{end}}'   # новая подсеть
 PID=$(docker inspect -f '{{.State.Pid}}' pam-core)
-nsenter -t $PID -n ip route get 192.0.2.21   # маршрут через шлюз, не через docker-bridge
-nsenter -t $PID -n ping -c1 -W1 192.0.2.21   # OK
+nsenter -t $PID -n ip route get 172.18.7.21   # маршрут к проверяемому контроллеру
+nsenter -t $PID -n ping -c1 -W1 172.18.7.21   # при разрешённом ICMP
 ```
 
 После этого страница входа открывается, а в `/etc/indeed/indeed-pam/logs/idp/errors.log` нет ошибок подключения к каталогу.
