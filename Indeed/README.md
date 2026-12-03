@@ -34,6 +34,7 @@
 | Установка обрывается на 90%, `Connection refused` к PostgreSQL | [PostgreSQL: listen_addresses, pg_hba, DNS](postgresql_connection_refused_install.md) |
 | LDAP работает, LDAPS нет; два контроллера и SAN | [LDAPS и доверие к CA контроллера домена](ldaps_domain_controller_ca.md) |
 | PAM перестал пускать пользователей, сменился пароль служебной УЗ | [Ротация пароля служебной УЗ](service_account_rotation_lockout.md) |
+| Сервисные подключения Windows, SSH, PostgreSQL и MSSQL | [Настройка и диагностика сервисных подключений](service_connection_diagnostics.md) |
 | Linux вне домена: УЗ `ipam`/`ipam_user`, sudo, порты | [Учётные записи и сетевые доступы Linux](linux_accounts_and_network_matrix.md) |
 | RDP из Remmina не подключается | [Remmina и параметр `session bpp`](rdp_remmina_session_bpp.md) |
 | Строю отказоустойчивую схему: HAProxy, Keepalived, etcd, Patroni | [Отказоустойчивость PAM](ha_haproxy_patroni_etcd.md) |
