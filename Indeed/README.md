@@ -21,6 +21,7 @@
 | Не установлен или изменился отпечаток SSH-сервера, массовое добавление | [Отпечатки SSH-ключей ресурсов](ssh_host_key_fingerprints.md) |
 | SSH Proxy не доверяет серверу управления | [Цепочка CA на сервере доступа](ssh_proxy_gateway_ca.md) |
 | PamSU, OpenSSL, доверенные CA и контекст SSH | [Диагностика PamSU 3.4](pamsu_openssl_trust.md) |
+| Замена сертификатов управления, доступа, балансировщика и RDS | [Замена сертификатов на Linux и Windows](certificates_replace_linux_windows.md) |
 | Мастер не принимает корпоративные сертификаты, перезаписывает `ca.crt` | [Автогенерация и замена сертификатов](certificates_wizard_autogen_replace.md) |
 | Мастер не подключается к целевому серверу по SSH, логи пустые | [Журналы мастера и TRACE](wizard_ssh_trace_logs.md) |
 | Тестовые лицензии истекли, нужно загрузить продуктовые | [Замена тестовых лицензий](license_trial_to_production.md) |
