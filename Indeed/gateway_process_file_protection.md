@@ -60,6 +60,19 @@ Test-Path -LiteralPath 'C:\Program Files\Indeed\Indeed PAM\Gateway\SshClient\Pam
 
 После редактирования проверьте синтаксис повторным `ConvertFrom-Json`. В учебном сценарии после настройки ProcessCreateHook сервер Windows перезагружается; запланируйте это с учётом активных сессий.
 
+### Сравнение со штатным шаблоном
+
+В учебной установке PAM 3.4 рядом с действующим файлом находится `processprotection.settings.sample.json`: в нём приведён расширенный набор правил, включая примеры для браузеров и SSH-клиента. Посмотрите, доступен ли он в вашей поставке, и сравните правила перед изменением действующей конфигурации:
+
+```powershell
+$sampleConfig = Join-Path (Split-Path $processConfig) 'processprotection.settings.sample.json'
+Test-Path -LiteralPath $sampleConfig
+$sampleRules = Get-Content -LiteralPath $sampleConfig -Raw | ConvertFrom-Json
+Compare-Object ($rules.WhiteListRules | ForEach-Object Comment) ($sampleRules.WhiteListRules | ForEach-Object Comment)
+```
+
+Сравнение комментариев помогает найти различающиеся правила, но не проверяет совпадение путей внутри правил. Откройте нужные объекты и сопоставьте `ParentProcessPaths` и `ApplicationPaths`. Сохраните действующие пользовательские настройки: полная замена файла шаблоном может их удалить.
+
 ### Проверка с пользовательской сессией
 
 1. Создайте тестовое подключение через PAM и войдите на ресурс обычной учётной записью, не входящей в локальные администраторы сервера RDS.
