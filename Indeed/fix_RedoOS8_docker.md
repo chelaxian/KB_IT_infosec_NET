@@ -42,6 +42,27 @@ exclude=docker* containerd* runc*
 
 Замена или удаление пакетов Docker и `containerd` влияет на все контейнерные сервисы хоста. До транзакции изучите список изменений DNF и сохраните конфигурацию и данные. Каталоги `/var/lib/docker`, `/var/lib/containerd` и `/etc/docker` не являются временными файлами.
 
+### Пример разрешения конфликта пакетов
+
+В исходном случае конфликтовали пакеты из репозиториев РЕД ОС `Base` и `Updates` с пакетами Docker CE. В соответствующие секции обоих `.repo` добавляли `exclude=docker* containerd* runc*`, затем проверяли исключения:
+
+```bash
+sudo grep -n -E '^\[|^exclude=' /etc/yum.repos.d/RedOS-Base.repo /etc/yum.repos.d/RedOS-Updates.repo
+sudo dnf list --showduplicates docker-ce docker-ce-cli containerd.io runc
+```
+
+После проверки источников в том окружении устанавливали Docker CE и Compose из репозитория Docker:
+
+```bash
+sudo dnf config-manager --add-repo https://download.docker.com/linux/rhel/docker-ce.repo
+sudo dnf install docker-ce docker-ce-cli docker-compose-plugin containerd.io --nobest
+sudo systemctl enable --now docker
+sudo docker version
+sudo docker compose version
+```
+
+`--nobest` разрешает выбрать не самую новую версию пакета. Перед подтверждением транзакции проверьте список устанавливаемых и удаляемых пакетов и совместимость с вашим выпуском PAM и РЕД ОС. Исключения из репозиториев и подключение стороннего источника меняют порядок обновлений.
+
 ## 3. Проверьте демон и права
 
 ```bash

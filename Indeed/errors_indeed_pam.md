@@ -226,6 +226,18 @@ Get-Service Tssdis,TermService
 
 Сверьте имя брокера, состояние ролей и журналы Windows с параметрами развёртывания. Команда выполняется с правами администратора. Если ошибка повторяется внутри системного модуля Microsoft, сохраните текст исключения и версии Windows и модуля для диагностики с поддержкой. Правка `SessionDesktopCollection.psm1` и изменение владельца системного файла не являются типовой процедурой исправления.
 
+### Вариант исправления в конкретном случае
+
+В одном из случаев ошибка воспроизводилась в `Get-RDSessionCollection`. В модуле `C:\Windows\System32\WindowsPowerShell\v1.0\Modules\RemoteDesktop\SessionDesktopCollection.psm1` выражение создания `ManagementScope` заменили на отдельное формирование строки URI:
+
+```diff
+-$scope = New-Object System.Management.ManagementScope("\\" + $ConnectionBroker + "\" + $wmiNamespace, $connectionOptions)
++$msuri = "\\" + $ConnectionBroker + "\" + $wmiNamespace
++$scope = New-Object System.Management.ManagementScope($msuri, $connectionOptions)
+```
+
+Это изменение системного модуля Microsoft, зависящее от версии Windows; сначала проверьте наличие поддерживаемого исправления у Microsoft. Перед изменением сохраните файл, его владельца и ACL для отката; после правки восстановите исходные владельца и права. Обновление Windows может заменить модуль. Повторите `Get-RDSessionCollection` и развёртывание PAM, затем проверьте результат.
+
 [Microsoft: Get-RDSessionCollection](https://learn.microsoft.com/en-us/powershell/module/remotedesktop/get-rdsessioncollection)
 
 ---
