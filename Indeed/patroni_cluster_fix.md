@@ -65,7 +65,7 @@ ls -la /var/log/postgresql/ /var/lib/postgresql/14/main/pg_log/ 2>/dev/null
 | `Lock owner: None; I am pg02` и дальше `failed to acquire initialize lock` | узел не получает запись в DCS | проверить `etcdctl member list` и доступ к 2379 |
 | `ETCD cluster is not accessible`, `Connection refused` | etcd не запущен или адрес/порт не тот | запустить etcd, сверить `etcd.hosts` |
 | `no good candidates have been found` | ни один узел не удовлетворяет условиям promotion (лаг, синхронность) | сравнить `patronictl list` и `maximum_lag_on_failover`, не очищать DCS |
-| `pg_rewind: could not find common ancestor` | расхождение веток | `patronictl reinit <cluster> <member>` |
+| `pg_rewind: could not find common ancestor` | расхождение веток | проверьте роль узла, состояние лидера и резервные копии; при необходимости пересоздайте реплику по процедуре ниже |
 | `data directory has invalid permissions` | права на `/var/lib/postgresql/14/main` | `chown -R postgres:postgres`, `chmod 700` |
 | `FATAL: no pg_hba.conf entry` | не разрешено подключение с адреса | определить источник `pg_hba` в Patroni, проверить подходящее правило и применить изменение по документации |
 

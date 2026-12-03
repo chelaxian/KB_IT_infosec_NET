@@ -690,9 +690,10 @@ sudo /usr/pgadmin4/bin/setup-web.sh
 | Симптом | Причина и действие |
 | --- | --- |
 | `patronictl list` показывает только одного участника | второй узел не видит etcd: проверьте `etcdctl member list`, DNS и порты 2379/2380 |
-| Оба узла стали репликами (нет Leader) | потерян кворум etcd: проверьте число живых членов; не очищайте DCS без анализа |
-| `connection refused` на 5432 через HAProxy | на узлах нет роли leader (`/master` ≠ 200) либо в `pg_hba` нет подсети HAProxy |
-| Бывший лидер не возвращается | нет `wal_log_hints` или `pg_rewind` невозможен: выполните `reinit` |
+| Оба узла стали репликами (нет Leader) | проверьте кворум etcd, состояние Patroni, журналы и доступность узлов; не очищайте DCS без анализа |
+| TCP `connection refused` на 5432 через HAProxy | проверьте VIP, прослушивание порта HAProxy и сетевые правила. Если TCP устанавливается, но сеанс сразу закрывается, проверьте наличие доступного backend и состояние `/master` |
+| PostgreSQL отвечает `no pg_hba.conf entry` | TCP до PostgreSQL установлен, но правило доступа не найдено: проверьте адрес источника, базу, роль и SSL в `pg_hba.conf` |
+| Бывший лидер не возвращается | изучите журналы Patroni и причину невозможности `pg_rewind`; при необходимости переинициализация затрагивает каталог данных реплики и требует проверки состояния кластера и резервной копии |
 | VIP не переходит | интерфейс в `keepalived.conf` не совпадает с реальным; не разрешён трафик VRRP (протокол 112) |
 | HAProxy не стартует | ошибка в `haproxy -c`, нет файла PEM или нет прав на него |
 | PAM «Server unavailable» через HAProxy | сертификат без имени VIP в SAN либо `httpchk` запрашивает путь не вашей версии |
@@ -700,6 +701,8 @@ sudo /usr/pgadmin4/bin/setup-web.sh
 ## Источники
 
 - [Patroni: документация](https://patroni.readthedocs.io/)
+- [Patroni: переинициализация реплики](https://patroni.readthedocs.io/en/latest/rest_api.html#reinitialize-endpoint)
+- [PostgreSQL: ошибки аутентификации](https://www.postgresql.org/docs/14/client-authentication-problems.html)
 - [HAProxy: документация](https://docs.haproxy.org/)
 - [Keepalived: документация](https://keepalived.readthedocs.io/)
 - [etcd: руководство по кластеру](https://etcd.io/docs/latest/op-guide/clustering/)
