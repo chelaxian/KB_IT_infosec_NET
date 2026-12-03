@@ -26,6 +26,7 @@
 | Замена сертификатов управления, доступа, балансировщика и RDS | [Замена сертификатов на Linux и Windows](certificates_replace_linux_windows.md) |
 | Мастер не принимает корпоративные сертификаты, перезаписывает `ca.crt` | [Автогенерация и замена сертификатов](certificates_wizard_autogen_replace.md) |
 | Нужно изменить конфигурацию или состав серверов PAM | [Изменение конфигурации через мастер](wizard_configuration_change.md) |
+| Подготовка Microsoft SQL Server для баз PAM, TLS и права | [Microsoft SQL Server для PAM](mssql_pam_database_tls.md) |
 | SQL Proxy: `SSPI is not supported`, `EOF` в sqlcmd | [Диагностика MSSQL через sqlcmd](sql_proxy_sqlcmd_diagnostics.md) |
 | Мастер не подключается к целевому серверу по SSH, логи пустые | [Журналы мастера и TRACE](wizard_ssh_trace_logs.md) |
 | Тестовые лицензии истекли, нужно загрузить продуктовые | [Замена тестовых лицензий](license_trial_to_production.md) |
