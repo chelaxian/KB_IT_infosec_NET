@@ -168,3 +168,5 @@ sudo bash scripts/run-pam.sh
 
 - [Indeed PAM: проблемы с LDAPS](https://docs.indeed-id.ru/privileged-access-manager/3.4/problem-solving/)
 - [OpenSSL s_client](https://docs.openssl.org/3.0/man1/openssl-s_client/)
+
+- [Indeed Education: диагностика LDAPS в PAM 3.2](https://edu.indeed-id.ru/mod/page/view.php?id=330)
