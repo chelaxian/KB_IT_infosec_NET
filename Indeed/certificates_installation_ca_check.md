@@ -84,6 +84,19 @@ openssl verify \
 openssl verify -CAfile root-ca.crt -untrusted intermediate-ca.crt "$CERT_DIR/pam.crt"
 ```
 
+## Требования к сертификатам PAM 3.5
+
+Для версии 3.5 Indeed указывает действующие серверные сертификаты PFX с одинаковым паролем, отдельный CA в формате PEM `.crt`, RSA-ключ от 2048 бит, EKU `Server Authentication`, Key Usage `Digital Signature` и `Key Encipherment`; подпись SHA-1 не поддерживается. CN и SAN задаются для FQDN в соответствии с ролью узла и схемой балансировки. Для HA проверьте SAN каждого узла и балансировщика, включая общий FQDN PAM там, где он требуется. Подробный перечень зависит от схемы: [требования Indeed PAM 3.5](https://docs.indeed-id.ru/privileged-access-manager/3.5/preparation-for-installation/certificates/).
+
+Проверьте параметры экспортированного серверного сертификата:
+
+```bash
+openssl x509 -in "$CERT_DIR/pam.crt" -noout -subject -issuer -dates -ext subjectAltName,extendedKeyUsage
+openssl x509 -in "$CERT_DIR/pam.crt" -noout -text | grep -A2 -E 'Key Usage|Public-Key|Signature Algorithm'
+```
+
+Синтаксис `-ext` может различаться между версиями OpenSSL; полный вывод доступен через `openssl x509 -in "$CERT_DIR/pam.crt" -noout -text`.
+
 ## Решение
 
 Положите в `ca-certificates/ca.crt` **всю цепочку** УЦ, которой подписаны оба сертификата (промежуточный + корневой, в одном файле). Если цепочка есть внутри pfx, её можно извлечь:
