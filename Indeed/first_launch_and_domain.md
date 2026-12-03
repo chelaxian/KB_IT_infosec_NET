@@ -101,7 +101,7 @@ openssl s_client -connect dc1.example.com:636 \
 
 ### Выбор разрешения через SSH Proxy
 
-В учебной схеме PAM 3.4 доступен также интерактивный выбор разрешения после подключения непосредственно к SSH Proxy:
+В PAM 3.4 доступен также интерактивный выбор разрешения после подключения непосредственно к SSH Proxy:
 
 ```bash
 ssh -p 2222 -l 'pamuser@example.com' pam.example.com

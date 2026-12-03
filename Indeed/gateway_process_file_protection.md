@@ -58,11 +58,11 @@ Test-Path -LiteralPath 'C:\Program Files\Indeed\Indeed PAM\Gateway\ProxyApp\Pam.
 Test-Path -LiteralPath 'C:\Program Files\Indeed\Indeed PAM\Gateway\SshClient\Pam.Putty.exe'
 ```
 
-После редактирования проверьте синтаксис повторным `ConvertFrom-Json`. В учебном сценарии после настройки ProcessCreateHook сервер Windows перезагружается; запланируйте это с учётом активных сессий.
+После редактирования проверьте синтаксис повторным `ConvertFrom-Json`. В описанном варианте настройки ProcessCreateHook сервер Windows перезагружается; запланируйте это с учётом активных сессий.
 
 ### Сравнение со штатным шаблоном
 
-В учебной установке PAM 3.4 рядом с действующим файлом находится `processprotection.settings.sample.json`: в нём приведён расширенный набор правил, включая примеры для браузеров и SSH-клиента. Посмотрите, доступен ли он в вашей поставке, и сравните правила перед изменением действующей конфигурации:
+В некоторых установках PAM 3.4 рядом с действующим файлом находится `processprotection.settings.sample.json`: в нём приведён расширенный набор правил, включая примеры для браузеров и SSH-клиента. Посмотрите, доступен ли он в вашей поставке, и сравните правила перед изменением действующей конфигурации:
 
 ```powershell
 $sampleConfig = Join-Path (Split-Path $processConfig) 'processprotection.settings.sample.json'
@@ -112,7 +112,7 @@ Get-Service -Name 'Pam.Service'
 ## Источники и связанные статьи
 
 - [Indeed PAM 3.4: фильтрация процессов и файловой системы](https://docs.indeed-id.ru/privileged-access-manager/3.4/security-recommendations/process-filtering-and-file-security/).
-- [Курс Indeed PAM 3.4: установка компонентов сервера доступа](https://edu.indeed-id.ru/mod/lesson/view.php?id=456).
+- [Indeed PAM 3.4: установка компонентов сервера доступа](https://edu.indeed-id.ru/mod/lesson/view.php?id=456).
 - [Установка Indeed PAM на Windows](install_windows.md).
 - [Диагностика сервисных подключений](service_connection_diagnostics.md).
 

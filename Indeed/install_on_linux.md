@@ -1,7 +1,7 @@
 ### Usefull links
 
-[Развёртывание Indeed PAM 2.10, базовый курс.](https://edu.indeed-id.ru/course/view.php?id=6) \
-[Развёртывание Indeed PAM 3.2, базовый курс.](https://edu.indeed-id.ru/course/view.php?id=15) 
+[Развёртывание Indeed PAM 2.10.](https://edu.indeed-id.ru/course/view.php?id=6) \
+[Развёртывание Indeed PAM 3.2.](https://edu.indeed-id.ru/course/view.php?id=15)
 
 Дистрибутивы и исправления получайте по действующим каналам Indeed ID.
 
