@@ -99,9 +99,20 @@ openssl s_client -connect dc1.example.com:636 \
 
 Если разрешение не видно, проверьте состав группы, выбранный ресурс и учётную запись, период действия и расписание. Если разрешение видно, но сессия не открывается, проверяйте отдельно клиент → прокси, прокси → ресурс, учётные данные, отпечаток SSH или сертификат и события PAM.
 
+### Выбор разрешения через SSH Proxy
+
+В учебной схеме PAM 3.4 доступен также интерактивный выбор разрешения после подключения непосредственно к SSH Proxy:
+
+```bash
+ssh -p 2222 -l 'pamuser@example.com' pam.example.com
+```
+
+Укажите учётную запись пользователя PAM, фактическое имя и порт SSH Proxy. При первом подключении проверьте отпечаток **самого прокси** по доверенному каналу. После аутентификации выберите нужное разрешение из списка и, если этого требует политика, укажите причину подключения. Далее PAM устанавливает сессию к ресурсу; это не прямой вход на сервер по SSH-порту `22`.
+
 ## Источники
 
 - [Indeed PAM 3.4: первый запуск](https://docs.indeed-id.ru/privileged-access-manager/3.4/administration/first-launch/)
 - [Indeed PAM 3.4: отказоустойчивая установка Linux](https://docs.indeed-id.ru/privileged-access-manager/3.4/installation/fault-tolerant-linux/)
 - [Indeed Education: проверка основной схемы Linux](https://edu.indeed-id.ru/mod/lesson/view.php?id=457)
+- [Indeed Education: проверка основной схемы Windows](https://edu.indeed-id.ru/mod/lesson/view.php?id=462)
 - [Indeed Education: проверка отказоустойчивой схемы](https://edu.indeed-id.ru/mod/lesson/view.php?id=467)
