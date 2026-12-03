@@ -28,6 +28,7 @@
 | Нужно изменить конфигурацию или состав серверов PAM | [Изменение конфигурации через мастер](wizard_configuration_change.md) |
 | Подготовка Microsoft SQL Server для баз PAM, TLS и права | [Microsoft SQL Server для PAM](mssql_pam_database_tls.md) |
 | SQL Proxy: `SSPI is not supported`, `EOF` в sqlcmd | [Диагностика MSSQL через sqlcmd](sql_proxy_sqlcmd_diagnostics.md) |
+| PostgreSQL Proxy: psql, причина подключения, TLS и политика сессии | [Подключение через PostgreSQL Proxy](postgresql_proxy_session.md) |
 | Мастер не подключается к целевому серверу по SSH, логи пустые | [Журналы мастера и TRACE](wizard_ssh_trace_logs.md) |
 | Тестовые лицензии истекли, нужно загрузить продуктовые | [Замена тестовых лицензий](license_trial_to_production.md) |
 | Планирую пилот: сколько ВМ, какие УЗ, сертификаты и протоколы | [Состав пилота и подготовка](pilot_sizing_prerequisites.md) |
