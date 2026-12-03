@@ -13,6 +13,7 @@
 
 | Симптом или задача | Материал |
 | --- | --- |
+| `Padding is invalid` при расшифровке данных БД | [Восстановление ключа инсталляции](padding_invalid_database_key.md) |
 | Ошибки развёртывания, LDAPS, LogServer и Windows | [Сборник ошибок Indeed PAM](errors_indeed_pam.md) |
 | Мастер останавливается на сертификатах, `CA check: False` | [Проверка цепочки CA при установке PAM 3.2](certificates_installation_ca_check.md) |
 | ConsoleApp не находит существующий ресурс | [Регистр имени ресурса в ConsoleApp](consoleapp_resource_case.md) |

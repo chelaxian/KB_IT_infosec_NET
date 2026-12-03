@@ -130,3 +130,5 @@ openssl verify -CAfile ca-chain.crt "$CERT_DIR/pam.crt"
 - [Indeed PAM 3.2: проблемы с сертификатами](https://docs.indeed-id.ru/privileged-access-manager/3.2/problem-solving/certificate-problems/)
 - [Indeed: замена сертификатов и требования к ним](https://support.indeed-id.ru/knowledgebase/article/View/zamena-sertifikatov-v-installyacii-pam)
 - [OpenSSL: verify](https://docs.openssl.org/3.0/man1/openssl-verify/)
+
+- [Indeed Education: мастер PAM 3.2 и подготовка цепочки](https://edu.indeed-id.ru/mod/lesson/view.php?id=345)
